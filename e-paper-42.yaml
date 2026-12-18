@@ -1,0 +1,336 @@
+globals:
+  - id: frame
+    type: std::vector<uint8_t>
+  - id: ready
+    type: bool
+    initial_value: 'false'
+  - id: next_block
+    type: int
+    initial_value: '0'
+
+  - id: allow_sleep
+    type: bool
+    restore_value: false
+    initial_value: 'true'
+
+esphome:
+  includes: [<driver/gpio.h>, <esp_random.h>]
+  name: e-paper-42
+  friendly_name: e-paper-4.2
+  on_boot:
+    # Keep the EPD deselected during the shared I2C transaction.
+    - priority: 900
+      then:
+        - lambda: |-
+            gpio_set_level(GPIO_NUM_12,1);
+            gpio_set_direction(GPIO_NUM_12,GPIO_MODE_OUTPUT);
+    - priority: -100
+      then:
+        - wait_until:
+            condition:
+              lambda: return id(room_t).has_state() && id(room_rh).has_state();
+            timeout: 8s
+        - component.suspend: sht_board
+        - lambda: |-
+            if (std::isfinite(id(room_t).state) && std::isfinite(id(room_rh).state)) {
+              char buf[64];
+              snprintf(buf,sizeof(buf),"%.1f %.1f %08x",id(room_t).state,id(room_rh).state,unsigned(esp_random()));
+              id(sample).publish_state(buf);
+            }
+        - wait_until:
+            condition:
+              lambda: return id(ready) || !id(allow_sleep);
+            timeout: 22s
+        - delay: 500ms
+        - if:
+            condition:
+              lambda: return id(ready) && id(allow_sleep);
+            then:
+              - script.execute: show_frame
+              - script.wait: show_frame
+            else:
+              - lambda: id(panel_result).publish_state("No frame or OTA");
+              - delay: 500ms
+        - if:
+            condition:
+              switch.is_on: force_awake
+            then:
+              - delay: 10min
+        - wait_until:
+            condition:
+              lambda: return id(allow_sleep);
+        - deep_sleep.enter: deep_sleep_1
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+switch:
+  - platform: template
+    name: "Force Stay Awake"
+    id: force_awake
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    icon: mdi:sleep-off
+
+# Enable logging
+logger:
+
+# Enable Home Assistant API
+api:
+  actions:
+    - action: draw
+      variables:
+        picture: string
+      then:
+        - lambda: |-
+            if (id(ready) || !id(allow_sleep)) return;
+            auto &f = id(frame);
+            // BWR1: x,y,pixel width,row height,ink,bitmap;
+            if (picture.size()<6 || memcmp(picture.c_str(),"BWR1;",5)!=0 || picture[picture.size()-1] != ';') return;
+            f.assign(30000, 0);
+            std::fill_n(f.begin(), 15000, 255);
+            id(next_block) = 0;
+            size_t p = 5;
+            std::string packet(picture.c_str(),picture.size());
+            bool painted = false;
+            while (p < picture.size()) {
+              if (isspace((unsigned char)picture[p])) { ++p; continue; }
+              int x,y,w,h,c,n=0;
+              if (sscanf(packet.c_str()+p,"%3d,%3d,%3d,%3d,%1d,%n",&x,&y,&w,&h,&c,&n)!=5 ||
+                  !n || x<0 || y<0 || w<1 || h<1 || y+h>300 || (c!=1 && c!=2)) return;
+              p+=n;
+              while (p < picture.size() && picture[p]!=';') {
+                char bit=picture[p++];
+                if (x+w>400 || (bit!='0' && bit!='1')) return;
+                if (bit=='1') {
+                  painted = true;
+                  for (int j=y;j<y+h;j++) for (int i=x;i<x+w;i++) {
+                    int k=j*50+i/8;
+                    uint8_t mask=0x80>>(i%8);
+                    if (c==1) { f[k]&=~mask; f[k+15000]&=~mask; }
+                    else { f[k]|=mask; f[k+15000]|=mask; }
+                  }
+                }
+                x+=w;
+              }
+              p++;
+            }
+            id(ready) = painted;
+    - action: bitmap
+      variables:
+        block: int
+        pixels: string
+      then:
+        - lambda: |-
+            if (id(ready) || !id(allow_sleep) || block<0 || block>=30 || pixels.size()!=2000) return;
+            if (block==0) { id(next_block)=0; id(frame).resize(30000); }
+            if (block!=id(next_block)) return;
+            auto digit=[](char c){ return c>='0' && c<='9' ? c-'0' : c>='a' && c<='f' ? c-'a'+10 : -1; };
+            for (int i=0;i<1000;i++) {
+              int a=digit(pixels[2*i]), b=digit(pixels[2*i+1]);
+              if (a<0 || b<0) return;
+              id(frame)[block*1000+i]=(a<<4)|b;
+            }
+            id(ready) = ++id(next_block)==30;
+
+  encryption:
+    key: !secret epaper_api_key
+
+ota:
+  - platform: esphome
+    password: !secret epaper_ota_password
+
+    on_begin:
+      then:
+        - logger.log: "OTA started → Disable Deep Sleep"
+        - lambda: |-
+            id(allow_sleep) = false;
+
+    on_error:
+      then:
+        - lambda: id(allow_sleep) = true;
+    on_end:
+      then:
+        - logger.log: "OTA finished → Wait then sleep"
+        - delay: 30s
+        - lambda: |-
+            id(allow_sleep) = true;
+        - deep_sleep.enter: deep_sleep_1
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+  # Enable fallback hotspot (captive portal) in case wifi connection fails
+  ap:
+    ssid: !secret epaper_ap_ssid
+    password: !secret epaper_ap_password
+
+i2c:
+  sda: 19
+  scl: 18
+  scan: true
+  id: bus_a
+
+# SHT30 传感器配置
+sensor:
+  - platform: sht3xd
+    id: sht_board
+    i2c_id: bus_a
+    address: 0x44   # SHT30 默认地址是 0x44
+    temperature:
+      id: room_t
+      name: "SHT30 Temperature"
+    humidity:
+      id: room_rh
+      name: "SHT30 Humidity"
+    update_interval: 2s
+
+deep_sleep:
+  id: deep_sleep_1
+  sleep_duration: 5min
+
+captive_portal:
+
+text_sensor:
+  - platform: template
+    id: sample
+    name: Panel Sample
+    update_interval: never
+
+  - platform: template
+    id: panel_chip
+    name: Panel Probe
+    update_interval: never
+  - platform: template
+    id: panel_result
+    name: Panel Result
+    update_interval: never
+
+script:
+  # Loader_esp32bt: original 4.2 B, active-low BUSY.
+  - id: panel_io
+    parameters:
+      phase: int
+    then:
+      - lambda: |-
+          constexpr auto clk=GPIO_NUM_18, dio=GPIO_NUM_19, cs=GPIO_NUM_12,
+                         rst=GPIO_NUM_17, dc=GPIO_NUM_0, busy=GPIO_NUM_32;
+          auto send=[&](bool data,uint8_t value){
+            gpio_set_level(dc,data);
+            gpio_set_level(cs,0);
+            for(int mask=128;mask;mask>>=1) {
+              gpio_set_level(dio,(value&mask)!=0);
+              gpio_set_level(clk,1); gpio_set_level(clk,0);
+            }
+            gpio_set_level(cs,1);
+          };
+          auto cmd=[&](uint8_t op,std::initializer_list<uint8_t> bytes){
+            send(false,op);
+            for(auto b:bytes) send(true,b);
+          };
+          switch(phase){
+            case 0:
+              // SHT30 polling is suspended. Disconnect I2C before bit-banging SPI.
+              for (auto pin : {cs,rst,dc,clk,dio}) {
+                gpio_reset_pin(pin);
+                gpio_set_level(pin,pin==cs || pin==rst || pin==dc);
+                gpio_set_direction(pin,GPIO_MODE_OUTPUT);
+              }
+              gpio_reset_pin(busy);
+              gpio_set_direction(busy,GPIO_MODE_INPUT);
+              gpio_set_pull_mode(busy,GPIO_FLOATING);
+              break;
+            case 5: {
+              // Distinguish a driven BUSY line from an open input without driving it.
+              gpio_set_level(rst,0);
+              delay(200);
+              gpio_set_level(rst,1);
+              unsigned high=0;
+              for(int i=0;i<2000;i++){
+                high+=gpio_get_level(busy);
+                delayMicroseconds(10);
+              }
+              delay(180);
+              int before=gpio_get_level(busy);
+              gpio_set_pull_mode(busy,GPIO_PULLUP_ONLY);
+              delay(2);
+              int up=gpio_get_level(busy);
+              gpio_set_pull_mode(busy,GPIO_PULLDOWN_ONLY);
+              delay(2);
+              int down=gpio_get_level(busy);
+              gpio_set_pull_mode(busy,GPIO_FLOATING);
+              char info[96];
+              snprintf(info,sizeof(info),"B: BUSY %d, pulls %d/%d, reset high %u/2000",before,up,down,high);
+              id(panel_chip).publish_state(info);
+              break;
+            }
+            case 1:
+              cmd(6,{0x17,0x17,0x17}); send(false,4);
+              break;
+            case 2:
+              cmd(0,{15}); cmd(0x50,{0xf7});
+              for(int plane=0;plane<2;plane++) {
+                send(false,plane ? 0x13 : 0x10);
+                delay(2);
+                for(int i=0;i<15000;i++) {
+                  uint8_t b=id(frame)[plane*15000+i];
+                  send(true,plane ? uint8_t(~b) : b);
+                }
+              }
+              send(false,0x12);
+              break;
+            case 3:
+              if(gpio_get_level(busy)){
+                cmd(0x50,{0x17}); cmd(0x82,{0}); cmd(1,{2,0,0,0});
+                for(int j=0;j<100 && !gpio_get_level(busy);j++) delay(10);
+              }
+              send(false,2);
+              break;
+            case 4:
+              cmd(7,{0xa5});
+              gpio_set_level(dio,1); gpio_set_level(clk,1);
+              break;
+          }
+  - id: show_frame
+    then:
+      - script.execute: {id: panel_io, phase: 0}
+      - delay: 200ms
+      - script.execute: {id: panel_io, phase: 5}
+      - script.execute: {id: panel_io, phase: 1}
+      - delay: 100ms
+      - wait_until:
+          condition:
+            lambda: return gpio_get_level(GPIO_NUM_32);
+          timeout: 8s
+      - if:
+          condition:
+            lambda: return gpio_get_level(GPIO_NUM_32);
+          then:
+            - script.execute: {id: panel_io, phase: 2}
+            - delay: 100ms
+            - lambda: |-
+                id(panel_result).publish_state(gpio_get_level(GPIO_NUM_32) ? "No BUSY pulse" : "Refreshing");
+            - wait_until:
+                condition:
+                  lambda: return gpio_get_level(GPIO_NUM_32);
+                timeout: 40s
+            - lambda: |-
+                if (!gpio_get_level(GPIO_NUM_32)) id(panel_result).publish_state("Refresh timeout");
+                else if (id(panel_result).state=="Refreshing") id(panel_result).publish_state("Refresh complete");
+          else:
+            - lambda: id(panel_result).publish_state("Power on timeout");
+      - script.execute: {id: panel_io, phase: 3}
+      - delay: 100ms
+      - wait_until:
+          condition:
+            lambda: return gpio_get_level(GPIO_NUM_32);
+          timeout: 3s
+      - if:
+          condition:
+            lambda: return gpio_get_level(GPIO_NUM_32);
+          then:
+            - script.execute: {id: panel_io, phase: 4}
+      - delay: 500ms

@@ -1,0 +1,17 @@
+name: Check app
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -r album/requirements.txt Jinja2 PyYAML
+      - run: python package_album.py
+      - run: python test_album.py
+      - run: python test.py
+      - run: docker build -t ink-album:test album

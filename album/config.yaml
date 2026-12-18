@@ -1,0 +1,22 @@
+name: 墨水相框
+slug: ink_album
+version: "1.1.0"
+description: 4.2 英寸三色电子相框 · 裁剪、预览与轮播
+arch: [amd64, aarch64]
+startup: application
+boot: auto
+init: false
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:image-multiple-outline
+panel_title: 墨水相框
+homeassistant_api: true
+url: https://github.com/xinlon-z/ha-ink-album
+options:
+  sample_entity: sensor.e_paper_4_2_panel_sample
+  result_entity: sensor.e_paper_4_2_panel_result
+  fallback_automation: automation.e_paper_4_2_san_se_wen_shi_du
+schema:
+  sample_entity: "match(^sensor[.][a-z0-9_]+$)"
+  result_entity: "match(^sensor[.][a-z0-9_]+$)"
+  fallback_automation: "match(^automation[.][a-z0-9_]+$)"

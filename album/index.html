@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang=zh-CN><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>墨水相框</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f4f0;color:#242522;font:14px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;--red:#bc3728}
+main{max-width:1140px;margin:auto;padding:26px 4vw 50px}header,.row,.tools,.switch,.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.row{justify-content:space-between}h1,h2,p{margin:0}h1{font-size:24px;letter-spacing:1px}h2{font-size:17px}small,#connection,#info{font-size:13px;color:#666962}
+.logo{height:29px;width:34px;border:3px solid;border-radius:6px;position:relative}.logo:after{content:"";position:absolute;inset:4px;background:var(--red);clip-path:polygon(0 100%,42% 18%,62% 60%,78% 35%,100% 100%)}
+button,label.upload{background:white;color:inherit;border:1px solid #deded8;cursor:pointer;border-radius:9px;padding:9px 14px;font:inherit;font-weight:500;white-space:nowrap}
+button:hover,label.upload:hover{border-color:#999}button:disabled{opacity:.35;cursor:default}.upload,.primary{background:var(--red)!important;color:white!important;border-color:transparent!important}
+.switch{gap:2px;background:#e9e8e3;border-radius:11px;padding:3px}.switch button{background:transparent;border:0;padding:8px 12px;color:#62645e}.switch .on{background:white;box-shadow:0 1px 4px #0001;color:#1c201e;font-weight:600}
+section{padding:20px;background:white;border:1px solid #e4e3dd;border-radius:18px;margin-top:20px}.views{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin:18px 0}.views article{min-width:0}
+#crop{position:relative;overflow:hidden;cursor:grab;touch-action:none;background:#ddd;width:100%;aspect-ratio:4/3}#crop:active{cursor:grabbing}
+#crop img{position:absolute;user-select:none;pointer-events:none;max-width:none}#crop:active:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent 33%,#fff8 33%,#fff8 33.3%,transparent 33.3%,transparent 66.6%,#fff8 66.6%,#fff8 66.9%,transparent 66.9%),linear-gradient(transparent 33%,#fff8 33%,#fff8 33.3%,transparent 33.3%,transparent 66.6%,#fff8 66.6%,#fff8 66.9%,transparent 66.9%)}
+.screen{aspect-ratio:4/3;display:grid;align-items:center;background:#f4f3ee;overflow:hidden;border-radius:8px}#preview{width:100%;image-rendering:pixelated}.views h2{margin-bottom:10px}.views small{font-weight:400;margin-left:6px}
+.tools{margin-top:12px}.tools input{flex:1;min-width:60px;max-width:40%;accent-color:var(--red)}.tools button{padding:6px 10px}.actions{padding-top:16px;border-top:1px solid #eee}
+#name{flex:1;min-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:14px;margin-top:18px}.card{position:relative;padding:3px;border:2px solid transparent;border-radius:11px;text-align:left;overflow:hidden}.card.on{border-color:var(--red)}
+.card img{width:100%;height:108px;object-fit:cover;border-radius:6px;display:block;background:#eee}.card span{display:block;text-overflow:ellipsis;overflow:hidden;padding:7px 3px 3px;font-size:13px}.card b{position:absolute;left:10px;top:10px;background:#202220cb;color:white;font-size:11px;border-radius:4px;padding:4px 6px}
+#notice{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#232522;color:white;padding:11px 18px;border-radius:12px;z-index:3}#notice:empty{display:none}
+#info{padding:12px 0 0;line-height:1.6}.danger{color:var(--red)}#empty{padding:36px;text-align:center}
+@media(max-width:740px){main{padding:15px 12px}section{padding:13px}.views{grid-template-columns:1fr;gap:18px}h1{font-size:20px}.switch button,button,label.upload{padding:8px 10px}#connection{font-size:12px}.views h2{font-size:15px}#name{flex-basis:100%}.row{gap:8px}.card img{height:95px}}
+</style>
+<main>
+<header><div class=tools style="margin:0"><i class=logo></i><h1>墨水相框</h1><span id=connection></span></div>
+<label class=upload>＋ 添加照片<input id=files type=file multiple accept="image/*,.heic,.heif" hidden></label></header>
+<section><div class=row><div class=switch><button data-style=B1>B1　白底红图标</button><button data-style=B2>B2　半透明黑图标</button></div><button id=enable></button></div>
+<p id=info></p><div id=empty hidden>添加照片，开始制作第一张相框画面</div>
+<div id=editor>
+<div class=views>
+<article><h2>裁剪照片 <small>拖动取景 · 双指缩放</small></h2>
+<div class=screen><div id=crop><img id=source draggable=false></div></div>
+<div class=tools>缩放<input id=zoom type=range min=1 max=5 step=.01><button id=rotate>↻ 旋转</button><button id=reset>重置</button></div></article>
+<article><h2>墨水屏预览 <small id=hint>400 × 300</small></h2>
+<div class=screen><img id=preview></div>
+<div class=tools>红色强度<input id=red type=range min=0 max=2 step=.01><output id=ratio></output><button id=save class=primary>保存裁剪</button></div></article>
+</div>
+<div class=actions><strong id=name></strong><button id=left>← 前移</button><button id=right>后移 →</button><button id=pick>下次显示</button><button id=remove class=danger>移除</button></div>
+</div></section>
+<section><div class=row><h2>我的相册 <small id=count></small></h2><div class=switch><button data-mode=order>顺序播放</button><button data-mode=shuffle>随机播放</button></div></div>
+<div id=photos></div></section>
+<div id=notice role=status></div>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+let state,id,c,timer,rev=0,dirty=false,url,hide,loading=false
+const defaults=()=>({x:.5,y:.5,zoom:1,rotate:0,red:1})
+function toast(t){$('notice').textContent=t;clearTimeout(hide);hide=setTimeout(()=>$('notice').textContent='',4000)}
+async function request(path,body){
+ const r=await fetch(path,body===undefined?{}:{method:'POST',headers:{'X-Album':'1','Content-Type':body instanceof File?'application/octet-stream':'application/json'},body:body instanceof File?body:JSON.stringify(body)})
+ if(!r.ok)throw Error(r.status===413?'文件过大':await r.text())
+ return r
+}
+async function sync(d){
+ state=await (await request(d?'change':'state',d)).json()
+ draw()
+}
+function draw(){
+ const p=state.photos,sel=p.findIndex(a=>a.id===id)
+ $('connection').textContent=state.local?'本机预览':state.online?'● 已连接 HA':'○ 等待 HA'
+ $('info').textContent=state.result+'　'+state.sent+'　'+(state.seen?'':'示例数据 ')+state.reading[0]+' °C · '+state.reading[1]+' %　'+(state.enabled?'下次唤醒时更新':'相框未启用')
+ $('enable').textContent=state.enabled?'暂停相框':'启用相框'
+ $('enable').disabled=state.local||!state.online
+ $('editor').hidden=!p.length;$('empty').hidden=!!p.length
+ $('count').textContent=p.length+' 张'
+ document.querySelectorAll('[data-style]').forEach(b=>b.classList.toggle('on',b.dataset.style===state.style))
+ document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode===state.mode))
+ const key=JSON.stringify([id,state.next,state.last,p.map(a=>a.id)])
+ if($('photos').dataset.key===key)return
+ $('photos').dataset.key=key
+ $('photos').replaceChildren()
+ p.forEach((a,n)=>{
+  const b=document.createElement('button');b.className='card'+(id===a.id?' on':'')
+  const img=new Image();img.loading='lazy';img.src='thumb/'+a.id
+  const t=document.createElement('span');t.textContent=(n+1)+' · '+a.name
+  b.append(img,t)
+  if(a.id===state.next||a.id===state.last){let tag=document.createElement('b');tag.textContent=a.id===state.next?'下一张':'上次显示';b.append(tag)}
+  b.onclick=()=>select(a);$('photos').append(b)
+ })
+ $('left').disabled=sel<=0;$('right').disabled=sel>=p.length-1
+ if(sel>=0)$('name').textContent=p[sel].name
+}
+function select(a){
+ if(!a||dirty&&!confirm('放弃未保存的裁剪？'))return
+ id=a.id;c={...defaults(),...a.crop};dirty=false;rev++;draw()
+ $('source').onload=()=>update(false)
+ $('source').src='source/'+id
+}
+function layout(){
+ const box=$('crop'),img=$('source')
+ box.style.aspectRatio=state.style==='B1'?'400/254':'4/3'
+ const W=box.clientWidth,H=box.clientHeight
+ if(!W||!img.naturalWidth)return
+ const swap=c.rotate%2,iw=img.naturalWidth,ih=img.naturalHeight
+ const k=Math.max(W/(swap?ih:iw),H/(swap?iw:ih))*c.zoom
+ const w=(swap?ih:iw)*k,h=(swap?iw:ih)*k
+ const x=Math.max(W/2,Math.min(w-W/2,c.x*w)),y=Math.max(H/2,Math.min(h-H/2,c.y*h))
+ Object.assign(img.style,{width:iw*k+'px',height:ih*k+'px',left:(W+w-iw*k)/2-x+'px',top:(H+h-ih*k)/2-y+'px',transform:'rotate('+c.rotate*90+'deg)'})
+ return {w,h,x,y}
+}
+function update(edit=true){
+ if(!c)return
+ if(edit)dirty=true
+ layout();$('zoom').value=c.zoom;$('red').value=c.red;$('ratio').textContent=Math.round(c.red*100)+'%'
+ $('save').textContent=dirty?'保存裁剪':'已保存';$('save').disabled=!dirty
+ clearTimeout(timer);const seq=++rev
+ $('hint').textContent='正在生成…'
+ timer=setTimeout(async()=>{
+ try{
+ const blob=await (await request('change',{op:'preview',id,style:state.style,crop:c})).blob()
+ if(seq!==rev)return
+ if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(blob);$('preview').src=url
+ $('hint').textContent='400 × 300 · '+state.style
+ }catch(e){if(seq===rev)toast(e.message)}
+ },180)
+}
+const points=new Map()
+const dist=()=>{let [a,b]=points.values();return Math.hypot(a.x-b.x,a.y-b.y)}
+$('crop').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);points.set(e.pointerId,e)}
+$('crop').onlostpointercapture=e=>points.delete(e.pointerId)
+$('crop').onpointermove=e=>{
+ let old=points.get(e.pointerId);if(!old)return
+ let d=points.size===2?dist():0;points.set(e.pointerId,e)
+ if(d)c.zoom=Math.max(1,Math.min(5,c.zoom*dist()/d))
+ else {let {x,y,w,h}=layout();c.x=Math.max(0,Math.min(1,(x+old.x-e.x)/w));c.y=Math.max(0,Math.min(1,(y+old.y-e.y)/h))}
+ update()
+}
+window.onresize=()=>{if(c)layout()}
+for(let key of ['zoom','red'])$(key).oninput=e=>{c[key]=+e.target.value;update()}
+$('rotate').onclick=()=>{c.rotate=(c.rotate+1)%4;[c.x,c.y]=[1-c.y,c.x];update()}
+$('reset').onclick=()=>{c=defaults();update()}
+$('save').onclick=async()=>{await sync({op:'crop',id,crop:c});dirty=false;update(false);toast('裁剪已保存')}
+$('pick').onclick=async()=>{if(dirty)await $('save').onclick();await sync({op:'pick',id});toast('已设为下一张')}
+$('remove').onclick=async()=>{if(confirm('从相册移除这张照片？')){dirty=false;await sync({op:'remove',id});select(state.photos[0])}}
+$('left').onclick=()=>sync({op:'move',id,step:-1})
+$('right').onclick=()=>sync({op:'move',id,step:1})
+$('enable').onclick=()=>sync({op:'enable',value:!state.enabled})
+for(let op of ['mode','style'])document.querySelectorAll('[data-'+op+']').forEach(b=>b.onclick=async()=>{
+ await sync({op,value:b.dataset[op]});if(op==='style')update(false)
+})
+$('files').onchange=async e=>{
+ let files=Array.from(e.target.files),first,bad=0
+ e.target.disabled=true;loading=true
+ try{for(let [n,file] of files.entries()){
+ toast('正在导入 '+(n+1)+' / '+files.length)
+ try{let i=await (await request('upload?name='+encodeURIComponent(file.name),file)).json();first??=i}catch{bad++}
+ }
+ await sync();select(state.photos.find(a=>a.id===first));toast('已添加 '+(files.length-bad)+' 张'+(bad?'，失败 '+bad+' 张':''))
+ }finally{loading=false;e.target.value='';e.target.disabled=false}
+}
+window.onunhandledrejection=e=>toast(e.reason.message)
+sync().then(()=>select(state.photos.find(a=>a.id===state.next)||state.photos[0]))
+setInterval(async()=>{if(!document.hidden&&!loading&&!dirty&&!points.size){const prev=state?.style,reading=state?.seen;await sync();if(prev!==state.style||reading!==state.seen)update(false)}},20000)
+</script></html>

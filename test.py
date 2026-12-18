@@ -1,0 +1,104 @@
+from datetime import datetime
+from types import SimpleNamespace as NS
+import yaml, jinja2
+from PIL import Image, ImageDraw
+
+template = yaml.safe_load(open("examples/automation.yaml"))["actions"][0]["data"][
+    "picture"
+]
+for vals in ("23.6 56.2", "-40.0 100.0", "125.0 0.0"):
+    frame = jinja2.Template(template).render(
+        now=lambda: datetime(2026, 12, 18, 16, 35),
+        trigger=NS(to_state=NS(state=vals + " abc")),
+    )
+    assert frame.startswith("BWR1;") and frame.endswith(";")
+    image = Image.new("RGB", (400, 300), "white")
+    draw = ImageDraw.Draw(image)
+    for item in frame.split(";")[1:-1]:
+        *args, bits = item.split(",")
+        x, y, w, h, c = map(int, args)
+        assert (
+            0 <= x
+            and x + len(bits) * w <= 400
+            and 0 <= y
+            and y + h <= 300
+            and set(bits) <= {"0", "1"}
+        )
+        for b in bits:
+            if b == "1":
+                draw.rectangle(
+                    (x, y, x + w - 1, y + h - 1), fill=["white", "black", "red"][c]
+                )
+            x += w
+    print(vals, len(frame))
+    if vals.startswith("23"):
+        image.save("preview.png")
+from dither import convert
+
+with Image.open("preview.png") as original:
+    preview, data = convert(original)
+    assert preview.tobytes() == original.tobytes()
+    assert len(data) == 30000
+    for i, rgb in enumerate(original.get_flattened_data()):
+        mask = 128 >> (i % 8)
+        assert bool(data[i // 8] & mask) == (rgb != (0, 0, 0))
+        assert bool(data[15000 + i // 8] & mask) == (rgb == (255, 0, 0))
+print("120000 pixels OK")
+
+# Compile the actual packet parser on the host, then compare both planes.
+import subprocess, tempfile
+from pathlib import Path
+
+
+class Config(yaml.SafeLoader):
+    pass
+
+
+Config.add_constructor("!secret", lambda loader, node: None)
+config = yaml.load(Path("e-paper-42.yaml").read_text(), Loader=Config)
+parser = config["api"]["actions"][0]["then"][0]["lambda"]
+program = (
+    """
+#include <vector>
+#include <string>
+#include <cstring>
+#include <cstdio>
+#include <iostream>
+#include <cstdint>
+#include <algorithm>
+#define id(x) x
+std::vector<uint8_t> frame;
+bool ready=false,allow_sleep=true;
+int next_block=0;
+void decode(std::string picture){
+"""
+    + parser
+    + """
+}
+int main() {
+    std::string input;
+    std::getline(std::cin,input);
+    decode(input);
+    if (!ready) return 1;
+    fwrite(frame.data(),1,frame.size(),stdout);
+}
+"""
+)
+with tempfile.TemporaryDirectory() as folder:
+    exe = Path(folder) / "unpack"
+    subprocess.run(
+        ["c++", "-std=c++17", "-x", "c++", "-", "-o", exe],
+        input=program.encode(),
+        check=True,
+    )
+    packet = jinja2.Template(template).render(
+        now=lambda: datetime(2026, 12, 18, 16, 35),
+        trigger=NS(to_state=NS(state="23.6 56.2 abc")),
+    )
+    assert subprocess.check_output([exe], input=packet.encode()) == data
+    for bad in ("", packet[:-1], "BWR1;399,0,2,1,1,1;", "BWR1;0,0,1,1,2,x;"):
+        assert (
+            subprocess.run([exe], input=bad.encode(), capture_output=True).returncode
+            == 1
+        )
+print("Firmware parser OK")
