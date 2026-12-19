@@ -155,7 +155,8 @@ api:
 
 ota:
   - platform: esphome
-    password: !secret epaper_ota_password
+    # Require encrypted uploads with the existing native API key.
+    encryption:
 
     on_begin:
       then:

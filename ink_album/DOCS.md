@@ -13,7 +13,13 @@ The [reference firmware](https://github.com/xinlon-z/ha-ink-album/blob/main/firm
 | DC | 0 |
 | BUSY | 32 |
 
-The board suspends the SHT30 after sampling because the display shares its pins. Supply the six secret references in ESPHome. Keep local credentials and compiled firmware private. The app does not flash the board.
+The board suspends the SHT30 after sampling because the display shares its pins. Supply the five secret references in ESPHome. Keep local credentials and compiled firmware private. The app does not flash the board.
+
+### Encrypted firmware updates
+
+The reference firmware requires encrypted ESPHome OTA using the existing native API key. Keep that key unchanged and backed up. Use ESPHome 2026.9.0 or later for uploads.
+
+Before migrating a password-based device, check its OTA log for `Encryption: offered, plaintext accepted`. If encryption is not offered yet, follow the [ESPHome migration guide](https://esphome.io/components/ota/esphome/#configuration-variables) before switching. Replace only the OTA platform password with `encryption:`, retain the sleep callbacks, then install and verify `Encryption: required` in the device log.
 
 ## Home Assistant
 
