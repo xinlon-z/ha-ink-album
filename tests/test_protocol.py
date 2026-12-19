@@ -271,9 +271,45 @@ with tempfile.TemporaryDirectory() as folder:
         check=True,
     )
     subprocess.run([exe], check=True)
-wait_index = transfer.index(
-    next(step for step in transfer if step.get("wait_until", {}).get("timeout") == "40s")
+wait_index = next(i for i, step in enumerate(transfer) if "wait_until" in step)
+busy_wait = transfer[wait_index]["wait_until"]
+assert "gpio_get_level(GPIO_NUM_32)" in busy_wait["condition"]["lambda"]
+timeout_test = (
+    """
+#include <cassert>
+#include <cmath>
+#include <algorithm>
+#include <cstdint>
+#define id(x) x
+#define ESP_LOGI(...)
+struct {float state;} room_t;
+uint32_t limit(float t_in){
+    room_t.state = t_in;
+"""
+    + busy_wait["timeout"]
+    + """
+}
+int main(){
+    assert(limit(40)==40000 && limit(20)==40000);
+    assert(limit(16)==48000 && limit(13.6f)==52800);
+    assert(limit(12)==56000 && limit(-10)==56000);
+    assert(limit(NAN)==56000 && limit(INFINITY)==56000);
+    for(int n=-400;n<=1250;++n){
+        auto ms=limit(n/10.0f);
+        assert(ms>=40000 && ms<=56000 && ms>=limit((n+1)/10.0f));
+    }
+}
+"""
 )
+with tempfile.TemporaryDirectory() as folder:
+    exe = Path(folder) / "timeout"
+    subprocess.run(
+        ["c++", "-std=c++17", "-x", "c++", "-", "-o", exe],
+        input=timeout_test.encode(),
+        check=True,
+    )
+    subprocess.run([exe], check=True)
+print("Temperature-dependent BUSY timeout OK")
 restore = {"script.execute": {"id": "wait_power", "enable": False}}
 assert transfer[wait_index + 1] == restore
 assert config["ota"][0]["on_begin"]["then"][0] == restore

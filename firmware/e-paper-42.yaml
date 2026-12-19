@@ -535,7 +535,14 @@ script:
             - wait_until:
                 condition:
                   lambda: return gpio_get_level(GPIO_NUM_32);
-                timeout: 40s
+                # Only bound BUSY. A ready panel always finishes immediately.
+                # Leave headroom for transfer, power-on and the 90 s HA acknowledgement.
+                timeout: !lambda |-
+                  const float t = id(room_t).state;
+                  const float cold = std::isfinite(t) ? std::clamp(20.0f - t, 0.0f, 8.0f) : 8.0f;
+                  const uint32_t limit_ms = 40000U + uint32_t(std::lround(cold * 2000.0f));
+                  ESP_LOGI("panel", "Refresh timeout: %.2f C, %u ms", t, unsigned(limit_ms));
+                  return limit_ms;
             - script.execute: {id: wait_power, enable: false}
             - if:
                 condition:
