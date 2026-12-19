@@ -109,8 +109,6 @@ struct Sample {
     bool has_state() const {return true;}
 } sample;
 bool sample_only=false;
-uint32_t first_reply_ms=0;
-uint32_t millis(){return 123;}
 void receive(int block, std::string pixels){
 """
     + bitmap
@@ -227,7 +225,6 @@ power_test = (
     """
 #include <cassert>
 #define id(x) x
-#define ESP_LOGI(...)
 #define ESP_LOGW(...)
 struct esp_pm_config_t {int min_freq_mhz, max_freq_mhz;};
 enum wifi_ps_type_t {WIFI_PS_NONE, WIFI_PS_MIN_MODEM, WIFI_PS_MAX_MODEM};
@@ -240,7 +237,6 @@ int esp_pm_get_configuration(esp_pm_config_t *p){*p=cpu;return 0;}
 int esp_pm_configure(esp_pm_config_t *p){if(fail_cpu)return -1;cpu=*p;return 0;}
 int esp_wifi_get_ps(wifi_ps_type_t *p){*p=ps;return 0;}
 int esp_wifi_set_ps(wifi_ps_type_t p){if(fail_wifi)return -1;ps=p;return 0;}
-int esp_clk_cpu_freq(){return cpu.max_freq_mhz*1000000;}
 void transition(bool enable){
 """
     + power
@@ -274,42 +270,14 @@ with tempfile.TemporaryDirectory() as folder:
 wait_index = next(i for i, step in enumerate(transfer) if "wait_until" in step)
 busy_wait = transfer[wait_index]["wait_until"]
 assert "gpio_get_level(GPIO_NUM_32)" in busy_wait["condition"]["lambda"]
-timeout_test = (
-    """
-#include <cassert>
-#include <cmath>
-#include <algorithm>
-#include <cstdint>
-#define id(x) x
-#define ESP_LOGI(...)
-struct {float state;} room_t;
-uint32_t limit(float t_in){
-    room_t.state = t_in;
-"""
-    + busy_wait["timeout"]
-    + """
+assert busy_wait["timeout"] == "60s"
+assert config["logger"]["level"] == "WARN"
+assert "power_trace" not in scripts
+assert config["switch"][0]["entity_category"] == "config"
+assert {t["name"]: t["entity_category"] for t in config["text_sensor"]} == {
+    "Panel Sample": "diagnostic",
+    "Panel Result": "diagnostic",
 }
-int main(){
-    assert(limit(40)==40000 && limit(20)==40000);
-    assert(limit(16)==48000 && limit(13.6f)==52800);
-    assert(limit(12)==56000 && limit(-10)==56000);
-    assert(limit(NAN)==56000 && limit(INFINITY)==56000);
-    for(int n=-400;n<=1250;++n){
-        auto ms=limit(n/10.0f);
-        assert(ms>=40000 && ms<=56000 && ms>=limit((n+1)/10.0f));
-    }
-}
-"""
-)
-with tempfile.TemporaryDirectory() as folder:
-    exe = Path(folder) / "timeout"
-    subprocess.run(
-        ["c++", "-std=c++17", "-x", "c++", "-", "-o", exe],
-        input=timeout_test.encode(),
-        check=True,
-    )
-    subprocess.run([exe], check=True)
-print("Temperature-dependent BUSY timeout OK")
 restore = {"script.execute": {"id": "wait_power", "enable": False}}
 assert transfer[wait_index + 1] == restore
 assert config["ota"][0]["on_begin"]["then"][0] == restore

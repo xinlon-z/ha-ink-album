@@ -1,3 +1,3 @@
-Upgrade the app first. Existing photos, preferences and five-minute sampling are preserved. The scheduler now targets the nearest wake to each planned photo change. The clock follows Home Assistant. Missing, late and deleted-photo acknowledgements no longer advance playback.
+Increase the refresh acknowledgement window to 120 seconds from sample processing. Matching reports still advance playback immediately. Missing, stale and mismatched reports cannot advance the queue.
 
-Install the reference ESPHome firmware separately to match each image block and refresh report to its wake. Older devices still work without that additional protection. The firmware adds one-shot maintenance, limited Wi-Fi recovery and processing time and signal diagnostics. Preserve your device-specific settings and encryption key.
+Upgrade the app first, then install the reference firmware separately. It sets a 60-second panel BUSY limit, removes Panel Probe and development traces, and logs warnings and errors. Keep the Panel Sample and Panel Result diagnostic entities enabled. Existing photos, schedules and device credentials require no changes.

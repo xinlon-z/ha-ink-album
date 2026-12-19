@@ -1,7 +1,7 @@
 """Replay scheduling and report edge cases with the release payload."""
 
 from datetime import datetime
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 
 async def verify_reliability(root):
@@ -57,12 +57,21 @@ async def verify_reliability(root):
         ):
             bridge.confirm(wrong)
             assert album.settings()["pending"] == i and album.settings()["last"] is None
-        bridge.confirm("Refresh complete v2-01234567")
+        assert ha.ACK_WINDOW == 120
+        stamp = album.settings()["pending_at"]
+        with patch.object(ha, "clock", return_value=datetime.fromtimestamp(stamp + 119)):
+            bridge.confirm("Refresh complete v2-01234567")
+        assert album.settings()["last"] == i
         bridge.confirm("Refresh complete v2-01234567")
         assert album.settings()["last"] == i
         await bridge.deliver(None, "22 43 v2-abcdef01")
+        stamp = album.settings()["pending_at"]
+        with patch.object(ha, "clock", return_value=datetime.fromtimestamp(stamp + 121)):
+            bridge.confirm("Refresh complete v2-abcdef01")
+        assert album.settings()["result"] == "Refresh timeout" and album.settings()["last"] == i
+        await bridge.deliver(None, "22 43 v2-abcdef02")
         album.edit("remove", j, {})
-        bridge.confirm("Refresh complete v2-abcdef01")
+        bridge.confirm("Refresh complete v2-abcdef02")
         assert album.settings()["last"] == i and album.settings()["pending"] is None
         album.put(pending=i)
         bridge._expire("different")

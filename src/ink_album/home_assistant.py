@@ -21,7 +21,7 @@ async def send(session, path, payload):
         return await resp.text()
 
 
-ACK_WINDOW = 90
+ACK_WINDOW = 120
 TAG = re.compile(r"v2-[0-9a-f]{8}")
 
 
@@ -153,7 +153,11 @@ class Bridge:
 
         if self._expiry:
             self._expiry.cancel()
-        self._expiry = asyncio.get_running_loop().call_later(ACK_WINDOW, self._expire, sample)
+        # Use the same deadline for missing and late replies, including render and transfer.
+        remaining = ACK_WINDOW - (clock().timestamp() - now.timestamp())
+        self._expiry = asyncio.get_running_loop().call_later(
+            max(0, min(remaining, ACK_WINDOW)), self._expire, sample
+        )
 
     def confirm(self, value):
         s = self.album.settings()

@@ -1,13 +1,4 @@
 globals:
-  - id: sample_bounds
-    type: std::array<float, 4>
-    initial_value: '{1000.0f, -1000.0f, 1000.0f, -1000.0f}'
-  - id: joined_ms
-    type: uint32_t
-    initial_value: '0'
-  - id: first_reply_ms
-    type: uint32_t
-    initial_value: '0'
   - id: tagged_frame
     type: bool
     initial_value: 'false'
@@ -32,7 +23,7 @@ globals:
     initial_value: 'true'
 
 esphome:
-  includes: [<driver/gpio.h>, <esp_random.h>, <esp_pm.h>, <esp_wifi.h>, <esp_private/esp_clk.h>]
+  includes: [<driver/gpio.h>, <esp_random.h>, <esp_pm.h>, <esp_wifi.h>]
   name: e-paper-42
   friendly_name: e-paper-4.2
   on_boot:
@@ -57,7 +48,6 @@ esphome:
                     - delay: 100ms
         - lambda: |-
             if (std::isfinite(id(room_t).state) && std::isfinite(id(room_rh).state)) {
-              ESP_LOGI("wake", "Filtered sample ready at %u ms", unsigned(millis()));
               char buf[64];
               snprintf(buf,sizeof(buf),"%.1f %.1f v2-%08x",id(room_t).state,id(room_rh).state,unsigned(esp_random()));
               id(sample).publish_state(buf);
@@ -68,15 +58,6 @@ esphome:
             condition:
               lambda: return id(sample_only) || id(ready) || !id(allow_sleep);
             timeout: 22s
-        - lambda: |-
-            if (id(sample).has_state()) {
-              const auto &bounds = id(sample_bounds);
-              ESP_LOGI("wake", "SHT30 spread: %.3f C, %.3f %%RH",
-                       bounds[1] - bounds[0], bounds[3] - bounds[2]);
-            }
-            ESP_LOGI("wake", "WiFi=%u first_reply=%u ready=%u ms since boot",
-                     unsigned(id(joined_ms)), unsigned(id(first_reply_ms)), unsigned(millis()));
-        - script.execute: {id: power_trace, stage: 0}
         # Keep a window for queued OTA to claim this wake.
         - delay: 500ms
         - if:
@@ -138,6 +119,7 @@ esp32:
 switch:
   - platform: template
     name: "Force Stay Awake"
+    entity_category: config
     id: force_awake
     optimistic: true
     restore_mode: ALWAYS_OFF
@@ -145,6 +127,7 @@ switch:
 
 # Enable logging
 logger:
+  level: WARN
 
 # Enable Home Assistant API
 api:
@@ -195,7 +178,6 @@ api:
         pixels: string
       then:
         - lambda: |-
-            if (!id(first_reply_ms)) id(first_reply_ms) = millis();
             // Acknowledge only the current sample. Older devices ignore block -1.
             if (block == -1 && !id(ready) && id(next_block) == 0 &&
                 id(sample).has_state() && pixels == id(sample).state) {
@@ -235,7 +217,6 @@ ota:
     on_begin:
       then:
         - script.execute: {id: wait_power, enable: false}
-        - logger.log: "OTA started → Disable Deep Sleep"
         - lambda: |-
             id(allow_sleep) = false;
 
@@ -244,7 +225,6 @@ ota:
         - lambda: id(allow_sleep) = true;
     on_end:
       then:
-        - logger.log: "OTA finished → Wait then sleep"
         - delay: 30s
         - lambda: |-
             id(allow_sleep) = true;
@@ -252,8 +232,6 @@ ota:
 
 wifi:
   fast_connect: true
-  on_connect:
-    - lambda: if (!id(joined_ms)) id(joined_ms) = millis();
   ssid: !secret wifi_ssid
   password: !secret wifi_password
 
@@ -292,12 +270,6 @@ sensor:
     address: 0x44   # SHT30 default address is 0x44
     temperature:
       id: room_t
-      on_raw_value:
-        - lambda: |-
-            if (!std::isfinite(x)) return;
-            auto &bounds = id(sample_bounds);
-            bounds[0] = std::min(bounds[0], x);
-            bounds[1] = std::max(bounds[1], x);
       filters:
         - filter_out: nan
         - median:
@@ -307,12 +279,6 @@ sensor:
       name: "SHT30 Temperature"
     humidity:
       id: room_rh
-      on_raw_value:
-        - lambda: |-
-            if (!std::isfinite(x)) return;
-            auto &bounds = id(sample_bounds);
-            bounds[2] = std::min(bounds[2], x);
-            bounds[3] = std::max(bounds[3], x);
       filters:
         - filter_out: nan
         - median:
@@ -332,15 +298,13 @@ text_sensor:
   - platform: template
     id: sample
     name: Panel Sample
+    entity_category: diagnostic
     update_interval: never
 
   - platform: template
-    id: panel_chip
-    name: Panel Probe
-    update_interval: never
-  - platform: template
     id: panel_result
     name: Panel Result
+    entity_category: diagnostic
     update_interval: never
 
 script:
@@ -450,30 +414,6 @@ script:
             if (cpu_changed) cpu_changed = esp_pm_configure(&previous_cpu) != ESP_OK;
             if (cpu_changed || wifi_changed) ESP_LOGW("power", "Failed to restore active settings");
           }
-          wifi_ps_type_t mode{};
-          int ps = esp_wifi_get_ps(&mode) == ESP_OK ? int(mode) : -1;
-          ESP_LOGI("power", "%s CPU=%d MHz WiFi PS=%d", enable ? "BUSY" : "Active",
-                   int(esp_clk_cpu_freq() / 1000000), ps);
-  # Check the settled clock independently of the transition. Replay once after
-  # deep sleep because the wireless log stream can stop during modem sleep.
-  - id: power_trace
-    parameters:
-      stage: int
-    then:
-      - lambda: |-
-          static RTC_DATA_ATTR int trace[4] = {};
-          if (stage == 0) {
-            if (trace[0] && trace[2]) {
-              ESP_LOGI("power", "Last refresh: BUSY %d MHz PS=%d, restored %d MHz PS=%d",
-                       trace[0], trace[1], trace[2], trace[3]);
-            }
-            trace[0] = trace[2] = 0;
-            return;
-          }
-          wifi_ps_type_t mode{};
-          const int index = stage == 1 ? 0 : 2;
-          trace[index] = esp_clk_cpu_freq() / 1000000;
-          trace[index + 1] = esp_wifi_get_ps(&mode) == ESP_OK ? int(mode) : -1;
   - id: show_frame
     then:
       - script.execute: {id: panel_io, phase: 0}
@@ -482,20 +422,6 @@ script:
       - delay: 200ms
       - lambda: gpio_set_level(GPIO_NUM_17, 1);
       - delay: 200ms
-      # Sample the settled BUSY line without spinning through the reset edge.
-      - lambda: |-
-          constexpr auto busy = GPIO_NUM_32;
-          const int before = gpio_get_level(busy);
-          gpio_set_pull_mode(busy, GPIO_PULLUP_ONLY);
-          delayMicroseconds(2000);
-          const int up = gpio_get_level(busy);
-          gpio_set_pull_mode(busy, GPIO_PULLDOWN_ONLY);
-          delayMicroseconds(2000);
-          const int down = gpio_get_level(busy);
-          gpio_set_pull_mode(busy, GPIO_FLOATING);
-          char info[48];
-          snprintf(info, sizeof(info), "B: BUSY %d, pulls %d/%d", before, up, down);
-          id(panel_chip).publish_state(info);
       - script.execute: {id: panel_io, phase: 1}
       - delay: 100ms
       - wait_until:
@@ -528,21 +454,13 @@ script:
                 then:
                   - script.execute: {id: report_panel, result_text: "Refreshing"}
                   - script.execute: {id: wait_power, enable: true}
-                  - delay: 100ms
-                  - script.execute: {id: power_trace, stage: 1}
                 else:
                   - script.execute: {id: report_panel, result_text: "No BUSY pulse"}
             - wait_until:
                 condition:
                   lambda: return gpio_get_level(GPIO_NUM_32);
-                # Only bound BUSY. A ready panel always finishes immediately.
-                # Leave headroom for transfer, power-on and the 90 s HA acknowledgement.
-                timeout: !lambda |-
-                  const float t = id(room_t).state;
-                  const float cold = std::isfinite(t) ? std::clamp(20.0f - t, 0.0f, 8.0f) : 8.0f;
-                  const uint32_t limit_ms = 40000U + uint32_t(std::lround(cold * 2000.0f));
-                  ESP_LOGI("panel", "Refresh timeout: %.2f C, %u ms", t, unsigned(limit_ms));
-                  return limit_ms;
+                # Return as soon as BUSY goes high. Only a stuck panel waits the full minute.
+                timeout: 60s
             - script.execute: {id: wait_power, enable: false}
             - if:
                 condition:
@@ -566,7 +484,6 @@ script:
                 condition:
                   lambda: return gpio_get_level(GPIO_NUM_32);
                 timeout: 1s
-      - script.execute: {id: power_trace, stage: 2}
       - script.execute: {id: panel_io, phase: 7}
       - delay: 100ms
       - wait_until:

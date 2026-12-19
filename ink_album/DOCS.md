@@ -58,7 +58,9 @@ Install the updated reference firmware for a five-minute target wake cycle and e
 
 ## Device diagnostics and recovery
 
-The 1.3.2 reference firmware reports processing time in milliseconds before the maintenance wait and Wi-Fi signal in dBm. Processing time excludes final shutdown and does not measure energy. Force Stay Awake resets on boot and ends when turned off or after ten minutes. After five consecutive failed joins, the device stays awake for up to 210 additional seconds to allow password-protected fallback provisioning. Restoring power resets the failure counter.
+Keep Panel Sample and Panel Result enabled under Diagnostics. The app allows 120 seconds for a matching report. The 1.3.3 firmware leaves the BUSY wait immediately when the panel is ready, up to a 60-second limit. It removes Panel Probe. Force Stay Awake appears under Configuration.
+
+The reference firmware reports processing time in milliseconds before the maintenance wait and Wi-Fi signal in dBm. Processing time excludes final shutdown and does not measure energy. Force Stay Awake resets on boot and ends when turned off or after ten minutes. After five consecutive failed joins, the device stays awake for up to 210 additional seconds to allow password-protected fallback provisioning. Restoring power resets the failure counter.
 
 ## Updates and migration
 
