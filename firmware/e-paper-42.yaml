@@ -76,6 +76,7 @@ esphome:
             }
             ESP_LOGI("wake", "WiFi=%u first_reply=%u ready=%u ms since boot",
                      unsigned(id(joined_ms)), unsigned(id(first_reply_ms)), unsigned(millis()));
+        - script.execute: {id: power_trace, stage: 0}
         # Keep a window for queued OTA to claim this wake.
         - delay: 500ms
         - if:
@@ -87,7 +88,7 @@ esphome:
             else:
               - lambda: |-
                   id(panel_result).publish_state(id(sample_only) ? "Sample only" : "No frame or OTA");
-        # Retain only a counter across deep sleep, never write it to flash.
+        # Retain the join counter across deep sleep, never write it to flash.
         - lambda: |-
             static RTC_DATA_ATTR uint32_t missed_joins = 0;
             if (wifi::global_wifi_component->is_connected()) {
@@ -147,7 +148,7 @@ logger:
 
 # Enable Home Assistant API
 api:
-  batch_delay: 0ms
+  batch_delay: 15ms
   actions:
     - action: draw
       variables:
@@ -453,6 +454,26 @@ script:
           int ps = esp_wifi_get_ps(&mode) == ESP_OK ? int(mode) : -1;
           ESP_LOGI("power", "%s CPU=%d MHz WiFi PS=%d", enable ? "BUSY" : "Active",
                    int(esp_clk_cpu_freq() / 1000000), ps);
+  # Check the settled clock independently of the transition. Replay once after
+  # deep sleep because the wireless log stream can stop during modem sleep.
+  - id: power_trace
+    parameters:
+      stage: int
+    then:
+      - lambda: |-
+          static RTC_DATA_ATTR int trace[4] = {};
+          if (stage == 0) {
+            if (trace[0] && trace[2]) {
+              ESP_LOGI("power", "Last refresh: BUSY %d MHz PS=%d, restored %d MHz PS=%d",
+                       trace[0], trace[1], trace[2], trace[3]);
+            }
+            trace[0] = trace[2] = 0;
+            return;
+          }
+          wifi_ps_type_t mode{};
+          const int index = stage == 1 ? 0 : 2;
+          trace[index] = esp_clk_cpu_freq() / 1000000;
+          trace[index + 1] = esp_wifi_get_ps(&mode) == ESP_OK ? int(mode) : -1;
   - id: show_frame
     then:
       - script.execute: {id: panel_io, phase: 0}
@@ -507,6 +528,8 @@ script:
                 then:
                   - script.execute: {id: report_panel, result_text: "Refreshing"}
                   - script.execute: {id: wait_power, enable: true}
+                  - delay: 100ms
+                  - script.execute: {id: power_trace, stage: 1}
                 else:
                   - script.execute: {id: report_panel, result_text: "No BUSY pulse"}
             - wait_until:
@@ -536,6 +559,7 @@ script:
                 condition:
                   lambda: return gpio_get_level(GPIO_NUM_32);
                 timeout: 1s
+      - script.execute: {id: power_trace, stage: 2}
       - script.execute: {id: panel_io, phase: 7}
       - delay: 100ms
       - wait_until:
