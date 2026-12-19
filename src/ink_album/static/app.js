@@ -88,9 +88,9 @@ function draw() {
     const img = new Image();
     img.loading = "lazy";
     img.src = "thumb/" + a.id;
-    const t = document.createElement("span");
-    t.textContent = n + 1 + " · " + a.name;
-    b.append(img, t);
+    const caption = document.createElement("span");
+    caption.textContent = n + 1 + " · " + a.name;
+    b.append(img, caption);
     if (a.id === state.next || a.id === state.last) {
       let tag = document.createElement("b");
       tag.textContent = t(a.id === state.next ? "Next" : "Last shown");
