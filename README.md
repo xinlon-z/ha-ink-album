@@ -3,7 +3,7 @@
 [![Verification](https://github.com/xinlon-z/ha-ink-album/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/xinlon-z/ha-ink-album/actions/workflows/check.yml)
 [![Releases](https://img.shields.io/github/v/release/xinlon-z/ha-ink-album)](https://github.com/xinlon-z/ha-ink-album/releases)
 
-A Home Assistant sidebar app for a 400 × 300 black, white and red e-paper photo frame. Import photos, adjust the crop and preview the panel pixels. Each time the ESP32 wakes, it sends temperature and humidity. The app combines the readings with a photo and sends a new frame through the ESPHome API.
+A Home Assistant sidebar app for a 400 × 300 black, white and red e-paper photo frame. Import photos, adjust the crop and preview the panel pixels. Each time the ESP32 wakes, it sends temperature and humidity. When a photo is due, the app combines the readings with a photo and sends a new frame through the ESPHome API.
 
 [![Add the repository to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fxinlon-z%2Fha-ink-album)
 
@@ -19,10 +19,10 @@ Already running a local copy? Read [Updates and migration](ink_album/DOCS.md#upd
 
 | Layout | Photo area | Information strip |
 | --- | --- | --- |
-| B1 | 400 × 254 | White footer, red icons and a time divider |
-| B2 | 400 × 300 | 45% transparent overlay with black icons |
+| White footer | 400 × 254 | White footer, red icons and a time divider |
+| Translucent overlay | 400 × 300 | 45% transparent overlay with black icons |
 
-The panel updates on wake. Choose ordered playback or shuffle. Photos, crops and preferences stay on the Home Assistant host.
+Choose a photo interval in five-minute steps. English and Chinese follow the browser language. Light and dark themes follow system appearance. Both settings can be overridden. Choose ordered playback or shuffle. Photos, crops and preferences stay on the Home Assistant host.
 
 ## Releases
 

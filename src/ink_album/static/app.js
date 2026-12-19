@@ -1,4 +1,5 @@
 const $ = (id) => document.getElementById(id);
+let editingInterval = false;
 let state,
   id,
   c,
@@ -10,7 +11,7 @@ let state,
   loading = false;
 const defaults = () => ({ x: 0.5, y: 0.5, zoom: 1, rotate: 0, red: 1 });
 function toast(t) {
-  $("notice").textContent = t;
+  $("notice").textContent = translate(t);
   clearTimeout(hide);
   hide = setTimeout(() => ($("notice").textContent = ""), 4000);
 }
@@ -31,7 +32,14 @@ async function request(path, body) {
           body: body instanceof File ? body : JSON.stringify(body),
         },
   );
-  if (!r.ok) throw Error(r.status === 413 ? "File too large" : await r.text());
+  if (!r.ok)
+    throw Error(
+      r.status === 413
+        ? "File too large"
+        : r.status === 400
+          ? "Invalid image or parameters"
+          : "Request failed",
+    );
   return r;
 }
 async function sync(d) {
@@ -41,23 +49,19 @@ async function sync(d) {
 function draw() {
   const p = state.photos,
     sel = p.findIndex((a) => a.id === id);
-  $("connection").textContent = state.local
-    ? "Local preview"
-    : state.online
-      ? "● Connected"
-      : "○ Connecting";
-  $("info").textContent =
-    state.result +
-    " " +
-    state.sent +
-    " " +
-    (state.seen ? "" : "Sample ") +
-    state.reading[0] +
-    " °C · " +
-    state.reading[1] +
-    " % " +
-    (state.enabled ? "Updates on next wake" : "Frame paused");
-  $("enable").textContent = state.enabled ? "Pause frame" : "Enable frame";
+  $("connection").textContent = t(
+    state.local ? "Local preview" : state.online ? "Connected" : "Connecting",
+  );
+  $("connection").classList.toggle("live", state.online);
+  $("reading").textContent =
+    (state.seen ? "" : t("Sample") + " ") +
+    state.reading.join(" °C  ·  ") +
+    " %";
+  $("sampled").textContent = state.sampled || "—";
+  $("info").textContent = t(state.enabled ? state.result : "Frame paused");
+  $("sent").textContent = t("Last refresh") + " · " + (state.sent || "—");
+  if (!editingInterval) $("interval").value = state.interval;
+  $("enable").textContent = t(state.enabled ? "Pause frame" : "Enable frame");
   $("enable").disabled = state.local || !state.online;
   $("editor").hidden = !p.length;
   $("empty").hidden = !!p.length;
@@ -68,7 +72,13 @@ function draw() {
   document
     .querySelectorAll("[data-mode]")
     .forEach((b) => b.classList.toggle("on", b.dataset.mode === state.mode));
-  const key = JSON.stringify([id, state.next, state.last, p.map((a) => a.id)]);
+  const key = JSON.stringify([
+    language,
+    id,
+    state.next,
+    state.last,
+    p.map((a) => a.id),
+  ]);
   if ($("photos").dataset.key === key) return;
   $("photos").dataset.key = key;
   $("photos").replaceChildren();
@@ -83,7 +93,7 @@ function draw() {
     b.append(img, t);
     if (a.id === state.next || a.id === state.last) {
       let tag = document.createElement("b");
-      tag.textContent = a.id === state.next ? "Next" : "Last shown";
+      tag.textContent = t(a.id === state.next ? "Next" : "Last shown");
       b.append(tag);
     }
     b.onclick = () => select(a);
@@ -94,7 +104,7 @@ function draw() {
   if (sel >= 0) $("name").textContent = p[sel].name;
 }
 function select(a) {
-  if (!a || (dirty && !confirm("Discard unsaved changes?"))) return;
+  if (!a || (dirty && !confirm(t("Discard unsaved changes?")))) return;
   id = a.id;
   c = { ...defaults(), ...a.crop };
   dirty = false;
@@ -134,11 +144,11 @@ function update(edit = true) {
   $("zoom").value = c.zoom;
   $("red").value = c.red;
   $("ratio").textContent = Math.round(c.red * 100) + "%";
-  $("save").textContent = dirty ? "Save crop" : "Saved";
+  $("save").textContent = t(dirty ? "Save crop" : "Saved");
   $("save").disabled = !dirty;
   clearTimeout(timer);
   const seq = ++rev;
-  $("hint").textContent = "Rendering…";
+  $("hint").textContent = t("Rendering…");
   timer = setTimeout(async () => {
     try {
       const blob = await (
@@ -153,7 +163,9 @@ function update(edit = true) {
       if (url) URL.revokeObjectURL(url);
       url = URL.createObjectURL(blob);
       $("preview").src = url;
-      $("hint").textContent = "400 × 300 · " + state.style;
+      $("hint").textContent =
+        "400 × 300 · " +
+        t(state.style === "B1" ? "White footer" : "Translucent overlay");
     } catch (e) {
       if (seq === rev) toast(e.message);
     }
@@ -213,7 +225,7 @@ $("pick").onclick = async () => {
   toast("Queued for next wake");
 };
 $("remove").onclick = async () => {
-  if (confirm("Remove this photo from the album?")) {
+  if (confirm(t("Remove this photo from the album?"))) {
     dirty = false;
     await sync({ op: "remove", id });
     select(state.photos[0]);
@@ -238,7 +250,7 @@ $("files").onchange = async (e) => {
   loading = true;
   try {
     for (let [n, file] of files.entries()) {
-      toast("Importing " + (n + 1) + " / " + files.length);
+      toast(t("Importing") + " " + (n + 1) + " / " + files.length);
       try {
         let i = await (
           await request("upload?name=" + encodeURIComponent(file.name), file)
@@ -250,13 +262,44 @@ $("files").onchange = async (e) => {
     }
     await sync();
     select(state.photos.find((a) => a.id === first));
-    toast("Added  " + (files.length - bad) + (bad ? ", failed " + bad : ""));
+    toast(
+      t("Added") +
+        " " +
+        (files.length - bad) +
+        (bad ? " · " + t("Failed") + " " + bad : ""),
+    );
   } finally {
     loading = false;
     e.target.value = "";
     e.target.disabled = false;
   }
 };
+$("interval").oninput = () => {
+  editingInterval = true;
+};
+$("schedule").onsubmit = async (event) => {
+  event.preventDefault();
+  $("apply").disabled = true;
+  try {
+    await sync({ op: "interval", value: $("interval").valueAsNumber });
+    editingInterval = false;
+    toast("Saved · applies on next wake");
+  } finally {
+    $("apply").disabled = false;
+  }
+};
+document.querySelector(".upload").onkeydown = (event) => {
+  if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    $("files").click();
+  }
+};
+window.addEventListener("localechange", () => {
+  if (state) {
+    draw();
+    update(false);
+  }
+});
 window.onunhandledrejection = (e) => toast(e.reason.message);
 sync().then(() =>
   select(state.photos.find((a) => a.id === state.next) || state.photos[0]),

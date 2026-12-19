@@ -22,6 +22,7 @@ FILES = (
     "static/index.html",
     "static/app.css",
     "static/app.js",
+    "static/locale.js",
     "samples/coffee.jpg",
     "samples/chelsea.jpg",
     "samples/astronaut.jpg",

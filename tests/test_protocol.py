@@ -54,6 +54,7 @@ class Config(yaml.SafeLoader):
 
 
 Config.add_constructor("!secret", lambda loader, node: None)
+Config.add_constructor("!lambda", lambda loader, node: node.value)
 config = yaml.load(Path("firmware/e-paper-42.yaml").read_text(), Loader=Config)
 parser = config["api"]["actions"][0]["then"][0]["lambda"]
 program = (

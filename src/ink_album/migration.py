@@ -10,11 +10,11 @@ from contextlib import closing
 from pathlib import Path
 
 from .images import params
-from .storage import Album
+from .storage import Album, valid_interval
 
 logger = logging.getLogger(__name__)
 PHOTO_COLUMNS = "id, name, pos, crop, src, thumb"
-PREFERENCES = ("style", "mode", "queue", "last", "pick")
+PREFERENCES = ("style", "mode", "queue", "last", "pick", "interval")
 
 
 def copy_album(source: sqlite3.Connection, target: Album) -> int:
@@ -28,6 +28,8 @@ def copy_album(source: sqlite3.Connection, target: Album) -> int:
         "mode", "order"
     ) not in ("order", "shuffle"):
         raise ValueError("Invalid display preferences")
+    if not valid_interval(preferences.get("interval", 5)):
+        raise ValueError("Invalid interval")
     count = 0
     # Copy data, never database triggers, views or connection credentials.
     with target.db:

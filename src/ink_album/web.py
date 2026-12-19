@@ -11,7 +11,7 @@ from .config import DATA, ROOT, TOKEN, clock
 from .home_assistant import Bridge
 from .images import compute, encode, normalize, paint, params
 from .migration import import_once
-from .storage import Album, PhotoNotFound
+from .storage import Album, PhotoNotFound, valid_interval
 
 
 @web.middleware
@@ -68,6 +68,10 @@ class API:
         op = d["op"]
         if op == "style" and d["value"] in ("B1", "B2"):
             self.album.put(style=d["value"])
+        elif op == "interval":
+            if not valid_interval(d["value"]):
+                raise ValueError()
+            self.album.put(interval=d["value"])
         elif op == "mode" and d["value"] in ("order", "shuffle"):
             self.album.put(mode=d["value"], queue=[])
         elif op == "enable" and type(d["value"]) is bool:

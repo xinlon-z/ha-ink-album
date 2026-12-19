@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0
+
+- Choose a photo schedule independently of five-minute sensor sampling.
+- Support English and Chinese, system appearance and manual theme controls.
+- Upgrade existing settings in place and preserve the playback queue.
+- Add optional early sleep and wake-time compensation to the reference firmware.
+
 ## 1.2.1
 
 - Import a verified standalone database from the read-only app configuration folder on first startup.

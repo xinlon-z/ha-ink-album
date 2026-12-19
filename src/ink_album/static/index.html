@@ -13,24 +13,72 @@
         <h1>Ink Album</h1>
         <span id="connection"></span>
       </div>
-      <label class="upload"
-        >+ Add photos<input
-          id="files"
-          type="file"
-          multiple
-          accept="image/*,.heic,.heif"
-          hidden
-      /></label>
+      <div class="preferences">
+        <select id="language" aria-label="Language">
+          <option value="auto">System language</option>
+          <option value="en">English</option>
+          <option value="zh">中文</option>
+        </select>
+        <select id="theme" aria-label="Appearance">
+          <option value="auto">System theme</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+        <label class="upload" tabindex="0" role="button"
+          >+ Add photos<input
+            id="files"
+            type="file"
+            multiple
+            accept="image/*,.heic,.heif"
+            hidden
+        /></label>
+      </div>
     </header>
+    <section class="overview">
+      <div class="row">
+        <div>
+          <small>Temperature &amp; humidity · every 5 min</small
+          ><strong id="reading"></strong><small id="sampled"></small>
+        </div>
+        <div>
+          <small>Display status</small><strong id="info" role="status"></strong
+          ><small id="sent"></small>
+        </div>
+        <form id="schedule">
+          <label for="interval">Photo interval</label>
+          <div class="preferences">
+            <input
+              id="interval"
+              type="number"
+              min="5"
+              max="10080"
+              step="5"
+              required
+              list="times"
+            /><span>min</span><button id="apply">Apply</button>
+          </div>
+          <datalist id="times">
+            <option value="5"></option>
+            <option value="15"></option>
+            <option value="30"></option>
+            <option value="60"></option>
+            <option value="180"></option>
+            <option value="720"></option>
+            <option value="1440"></option>
+          </datalist>
+          <small>In 5-minute steps · applies on next wake</small>
+        </form>
+      </div>
+    </section>
     <section>
       <div class="row">
         <div class="switch">
-          <button data-style="B1">B1 White strip</button
-          ><button data-style="B2">B2 Translucent strip</button>
+          <button data-style="B1">White footer</button
+          ><button data-style="B2">Translucent overlay</button>
         </div>
         <button id="enable"></button>
       </div>
-      <p id="info"></p>
+
       <div id="empty" hidden>Add a photo to start your album</div>
       <div id="editor">
         <div class="views">
@@ -41,6 +89,7 @@
             </div>
             <div class="tools">
               Zoom<input
+                aria-label="Zoom"
                 id="zoom"
                 type="range"
                 min="1"
@@ -55,6 +104,7 @@
             <div class="screen"><img id="preview" /></div>
             <div class="tools">
               Red<input
+                aria-label="Red"
                 id="red"
                 type="range"
                 min="0"
@@ -85,5 +135,6 @@
     </section>
     <div id="notice" role="status"></div>
   </main>
+  <script src="static/locale.js" defer></script>
   <script src="static/app.js" defer></script>
 </html>

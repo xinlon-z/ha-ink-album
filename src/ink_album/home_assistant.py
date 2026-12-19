@@ -19,6 +19,12 @@ async def send(session, path, payload):
         return await resp.text()
 
 
+def refresh_due(settings, timestamp):
+    # Account for Wi-Fi association jitter around a five-minute wake boundary.
+    elapsed = timestamp - settings["refreshed_at"]
+    return settings["interval"] == 5 or elapsed < 0 or elapsed + 30 >= settings["interval"] * 60
+
+
 class Bridge:
     def __init__(self, album):
         self.album = album
@@ -60,7 +66,10 @@ class Bridge:
         if not (-50 <= t <= 150 and 0 <= h <= 100):
             return
         reading = [f"{t:.1f}", f"{h:.1f}"]
-        self.album.put(reading=reading, seen=sample, pending=None)
+        now = clock()
+        self.album.put(
+            reading=reading, seen=sample, sampled=now.strftime("%m/%d %H:%M:%S"), pending=None
+        )
         if not s["enabled"]:
             return
         ids = [r["id"] for r in self.album.photos()]
@@ -74,9 +83,14 @@ class Bridge:
             await send(session, "/services/esphome/e_paper_42_draw", {"picture": picture})
             self.album.put(result="Climate frame sent")
             return
+        if s["pick"] not in ids and not refresh_due(s, now.timestamp()):
+            await send(
+                session, "/services/esphome/e_paper_42_bitmap", dict(block=-1, pixels=sample)
+            )
+            self.album.put(result="Sample only")
+            return
         i = self.album.select(s, ids)
         src, c = self.album.entry(i)
-        now = clock()
         im = await compute(paint, src, c, s["style"], reading, now)
         if not self.album.settings()["enabled"]:
             return
@@ -88,13 +102,18 @@ class Bridge:
                 dict(block=b, pixels=buf[b * 1000 : b * 1000 + 1000].hex()),
             )
         self.album.put(
-            pending=i, sent=now.strftime("%m/%d %H:%M"), result="Frame sent, awaiting refresh"
+            pending=i,
+            pending_at=now.timestamp(),
+            pending_time=now.strftime("%m/%d %H:%M"),
+            result="Frame sent, awaiting refresh",
         )
 
     def confirm(self, value):
         s = self.album.settings()
         if not s["enabled"] or value in ("unknown", "unavailable", ""):
             return
+        if value == "No frame or OTA" and s["result"] == "Sample only":
+            return  # Older firmware ignores the early-sleep hint.
         if value in ("Refresh timeout", "No BUSY pulse", "Power on timeout", "No frame or OTA"):
             self.album.put(pending=None, result=value)
             return
@@ -102,6 +121,8 @@ class Bridge:
             i = s["pending"]
             self.album.put(
                 last=i,
+                refreshed_at=s.get("pending_at", clock().timestamp()),
+                sent=s.get("pending_time", s["sent"]),
                 pending=None,
                 queue=[x for x in s["queue"] if x != i],
                 pick=None if s["pick"] == i else s["pick"],

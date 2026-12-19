@@ -34,11 +34,21 @@ The board suspends the SHT30 after sampling because the display shares its pins.
 
 Select **Add photos** to import multiple JPEG, PNG or HEIC files. Each file must be under 32 MiB and at most 55 megapixels. The app applies orientation, scales the longer edge to at most 2560 pixels and stores a JPEG copy. Keep the originals. All users with access to the app share the album.
 
-Drag to pan, pinch or use the zoom slider, rotate and adjust red intensity. Select **Save crop**. Both layouts share the focal point and zoom. B1 uses a 400 × 254 crop and white footer. B2 uses a full photo with a 45% transparent strip. The preview uses the panel renderer. The clock uses Asia/Shanghai.
+Drag to pan, pinch or use the zoom slider, rotate and adjust red intensity. Select **Save crop**. Both layouts share the focal point and zoom. **White footer** uses a 400 × 254 crop and white footer. **Translucent overlay** uses a full photo with a 45% transparent strip. The preview uses the panel renderer. The clock uses Asia/Shanghai.
 
-**Earlier** and **Later** change the order. **Shuffle** plays a shuffled round before starting another. Adding photos or changing modes resets the queue. **Show next** takes priority. The device updates on its next wake. A confirmed refresh advances playback. An empty album uses the climate template.
+**Earlier** and **Later** change the order. **Shuffle** plays a shuffled round before starting another. Adding photos or changing modes resets the queue. **Show next** takes priority. A manual selection overrides the schedule on the next wake. A confirmed refresh advances playback. An empty album uses the climate template.
+
+## Appearance and timing
+
+Browser language and system appearance are the defaults. Select English or Chinese and Light or Dark to override them on this browser. Choose the system options to resume automatic switching.
+
+Set **Photo interval** from 5 to 10,080 minutes in five-minute steps and press **Apply**. The next wake checks the new interval against the last confirmed photo. Between refreshes the screen retains its previous time and readings. The app shows the latest sensor sample separately. Pausing hands control to the climate automation. An empty album also uses climate mode.
+
+Install the updated reference firmware for a five-minute target wake cycle and early sleep. Network delays, clock drift, restarts and maintenance can affect upload times. Older firmware waits out the frame timeout when skipping a photo.
 
 ## Updates and migration
+
+On startup, version 1.3 upgrades an existing unversioned repository database in place. It preserves all photos, crops and playback settings and adds a five-minute default. Keep a local backup before upgrading.
 
 Back up the app before updates. The database is stored at `/data/album.sqlite`. Updating the same repository installation preserves this directory. The host downloads the versioned release during a build and needs access to GitHub Releases, Docker Hub, Debian and PyPI. A checksum mismatch stops the build. Refresh the store and check the release notes before retrying. Restore the app backup if necessary.
 

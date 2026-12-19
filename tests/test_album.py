@@ -34,7 +34,7 @@ async def check(tmp):
             assert r.status == 200, await r.text()
             return await r.read() if d["op"] == "preview" else await r.json()
 
-        for path in ("/", "/static/app.js", "/static/app.css", "/state"):
+        for path in ("/", "/static/app.js", "/static/locale.js", "/static/app.css", "/state"):
             assert (await client.get(path)).status == 200
         assert (await client.get("/static/../config.py")).status == 404
         for bad_input in ([], {"op": "preview", "id": 1, "crop": {}, "style": "invalid"}):
@@ -85,6 +85,28 @@ async def check(tmp):
         await bridge.deliver(None, "20.2 33.5 def")
         bridge.confirm("Refresh complete")
         assert album.select(album.settings(), ids) == ids[1]
+        assert album.settings()["interval"] == 5
+        for bad in (0, 4, 6, True, "15", 5.0, 10085):
+            response = await client.post(
+                "/change", json={"op": "interval", "value": bad}, headers={"X-Album": "1"}
+            )
+            assert response.status == 400
+        assert (await post(op="interval", value=15))["interval"] == 15
+        start = album.settings()["refreshed_at"]
+        assert not ha.refresh_due(album.settings(), start + 600)
+        assert ha.refresh_due(album.settings(), start + 900)
+        ha.send.reset_mock()
+        await bridge.deliver(None, "18.1 42.8 ghi")
+        assert ha.send.await_count == 1
+        assert ha.send.await_args.args[2] == dict(block=-1, pixels="18.1 42.8 ghi")
+        bridge.confirm("Sample only")
+        assert album.settings()["reading"] == ["18.1", "42.8"]
+        assert album.settings()["last"] == ids[0]
+        await post(op="pick", id=ids[2])
+        await bridge.deliver(None, "18.1 42.8 jkl")
+        assert ha.send.await_count == 31
+        bridge.confirm("Refresh complete")
+        assert album.settings()["last"] == ids[2]
         await post(op="mode", value="shuffle")
         for _ in range(12):
             cycle = []
@@ -110,6 +132,7 @@ async def check(tmp):
         await post(op="style", value="B1")
     async with TestClient(TestServer(create_app(data))) as restarted:
         state = await (await restarted.get("/state")).json()
+        assert state["interval"] == 15
         assert state["photos"] == [] and state["style"] == "B1"
     print("Album checks passed")
 

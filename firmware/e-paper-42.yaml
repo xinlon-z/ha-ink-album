@@ -1,4 +1,7 @@
 globals:
+  - id: sample_only
+    type: bool
+    initial_value: 'false'
   - id: frame
     type: std::vector<uint8_t>
   - id: ready
@@ -39,7 +42,7 @@ esphome:
             }
         - wait_until:
             condition:
-              lambda: return id(ready) || !id(allow_sleep);
+              lambda: return id(sample_only) || id(ready) || !id(allow_sleep);
             timeout: 22s
         - delay: 500ms
         - if:
@@ -49,7 +52,8 @@ esphome:
               - script.execute: show_frame
               - script.wait: show_frame
             else:
-              - lambda: id(panel_result).publish_state("No frame or OTA");
+              - lambda: |-
+                  id(panel_result).publish_state(id(sample_only) ? "Sample only" : "No frame or OTA");
               - delay: 500ms
         - if:
             condition:
@@ -59,7 +63,12 @@ esphome:
         - wait_until:
             condition:
               lambda: return id(allow_sleep);
-        - deep_sleep.enter: deep_sleep_1
+        - deep_sleep.enter:
+            id: deep_sleep_1
+            sleep_duration: !lambda |-
+              // Target a five-minute boot cycle, including transfer and BUSY time.
+              const uint32_t elapsed = millis();
+              return elapsed < 295000U ? 300000U - elapsed : 5000U;
 
 esp32:
   board: esp32dev
@@ -124,6 +133,12 @@ api:
         pixels: string
       then:
         - lambda: |-
+            // Acknowledge only the current sample. Older devices ignore block -1.
+            if (block == -1 && !id(ready) && id(next_block) == 0 &&
+                id(sample).has_state() && pixels == id(sample).state) {
+              id(sample_only) = true;
+              return;
+            }
             if (id(ready) || !id(allow_sleep) || block<0 || block>=30 || pixels.size()!=2000) return;
             if (block==0) { id(next_block)=0; id(frame).resize(30000); }
             if (block!=id(next_block)) return;
@@ -160,6 +175,7 @@ ota:
         - deep_sleep.enter: deep_sleep_1
 
 wifi:
+  fast_connect: true
   ssid: !secret wifi_ssid
   password: !secret wifi_password
 
@@ -171,7 +187,7 @@ wifi:
 i2c:
   sda: 19
   scl: 18
-  scan: true
+  scan: false
   id: bus_a
 
 # SHT30 sensor configuration

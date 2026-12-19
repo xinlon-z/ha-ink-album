@@ -5,6 +5,10 @@ import random
 import sqlite3
 
 
+def valid_interval(value):
+    return type(value) is int and 5 <= value <= 10080 and value % 5 == 0
+
+
 class PhotoNotFound(LookupError):
     pass
 
@@ -13,9 +17,19 @@ class Album:
     def __init__(self, path):
         path.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(path)
+        version = self.db.execute("PRAGMA user_version").fetchone()[0]
+        if version > 1:
+            self.db.close()
+            raise ValueError("Album requires a newer version of Ink Album")
         self.db.executescript("""CREATE TABLE IF NOT EXISTS photos(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT,pos INTEGER,crop TEXT,src BLOB,thumb BLOB);
 CREATE TABLE IF NOT EXISTS prefs(k TEXT PRIMARY KEY,v TEXT);
 """)
+
+        if version == 0:
+            # Upgrade unversioned 1.x databases in place without rewriting image blobs.
+            with self.db:
+                self.db.execute("INSERT OR IGNORE INTO prefs VALUES ('interval', '5')")
+                self.db.execute("PRAGMA user_version = 1")
 
     def put(self, **items):
         with self.db:
@@ -34,6 +48,9 @@ CREATE TABLE IF NOT EXISTS prefs(k TEXT PRIMARY KEY,v TEXT);
             reading=["23.6", "56.2"],
             result="Waiting for device",
             sent="",
+            sampled="",
+            refreshed_at=0,
+            interval=5,
             enabled=False,
         )
         s.update({k: json.loads(v) for k, v in self.db.execute("SELECT * FROM prefs")})

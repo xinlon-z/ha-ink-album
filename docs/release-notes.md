@@ -1,5 +1,7 @@
-Ink Album 1.2.1 adds a one-time offline importer for local installations moving to the Home Assistant repository. Existing albums are never replaced. A new import starts paused, verifies every photo, thumbnail, crop, position and playback preference, and leaves the original backup intact.
+Ink Album 1.3.0 separates five-minute sensor readings from photo rotation. Choose a photo interval in five-minute steps. The next wake uses the saved setting. The display retains its previous image, time and readings between refreshes.
 
-The app requests read-only access to its own configuration folder for the optional import. Before the first start, follow the instructions in DOCS.md. An existing installation needs no import when updating from the same repository.
+The redesigned editor supports English and Simplified Chinese, automatic language detection, and light, dark and system themes. Layouts are named White footer and Translucent overlay.
 
-Native AMD64 and ARM64 runners now build and render both layouts before release. The device protocol and ESPHome OTA are unchanged.
+Existing repository installations upgrade in place with a five-minute default. Back up the app before updating. Local installations still require the separate import procedure.
+
+Update the reference ESPHome firmware separately for early sleep and wake-time compensation. Older firmware continues to work but waits for its timeout on skipped frames.

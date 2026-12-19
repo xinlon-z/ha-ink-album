@@ -15,6 +15,19 @@ def verify_import(root, album):
     album.put(enabled=True, pending=2, pick=3, style="B1", mode="shuffle", queue=[2, 1])
     with closing(sqlite3.connect(original)) as source:
         album.db.backup(source)
+    legacy = root / "legacy.sqlite"
+    with closing(sqlite3.connect(legacy)) as db:
+        album.db.backup(db)
+        db.execute("PRAGMA user_version=0")
+        db.execute("DELETE FROM prefs WHERE k='interval'")
+        db.commit()
+    upgraded = Album(legacy)
+    with closing(upgraded.db):
+        assert upgraded.settings()["interval"] == 5
+        assert upgraded.photos() == album.photos()
+        assert upgraded.settings()["queue"] == [2, 1]
+        assert upgraded.settings()["enabled"]
+        assert upgraded.db.execute("PRAGMA user_version").fetchone()[0] == 1
     checksum.write_text("wrong")
     try:
         import_once(root, dest)
@@ -31,7 +44,7 @@ def verify_import(root, album):
             assert restored.entry(row["id"]) == album.entry(row["id"])
         state = restored.settings()
         assert not state["enabled"] and state["pending"] is None
-        for key in ("pick", "last", "mode", "queue", "style"):
+        for key in ("interval", "pick", "last", "mode", "queue", "style"):
             assert state[key] == album.settings()[key]
         restored.put(style="B2")
         import_once(root, dest)
