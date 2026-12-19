@@ -5,6 +5,8 @@
 
 A Home Assistant sidebar app for a 400 × 300 black, white and red e-paper photo frame. Import photos, adjust the crop and preview the panel pixels. Each time the ESP32 wakes, it sends temperature and humidity. When a photo is due, the app combines the readings with a photo and sends a new frame through the ESPHome API.
 
+![Ink Album in dark mode showing a coffee photo beside its black, white and red e-paper preview with time, temperature and humidity](docs/images/ink-album-dark.png)
+
 [![Add the repository to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fxinlon-z%2Fha-ink-album)
 
 ## Install
