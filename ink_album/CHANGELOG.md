@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1
+
+- Localize the sidebar entry on opening Ink Album without installing a separate script.
+- Follow the Home Assistant language in automatic mode and preserve manual editor preferences.
+
 ## 1.3.0
 
 - Choose a photo schedule independently of five-minute sensor sampling.

@@ -3,7 +3,7 @@ FROM python:3.13-slim AS build
 WORKDIR /build
 RUN apt-get update && apt-get install -y --no-install-recommends g++ fonts-dejavu-core
 # The store installs exactly the release asset checked by CI.
-ADD --checksum=sha256:a70a8ff8d8266122273ceda63d748418bcab0a625c5981202d64cd1d6c9c49b7 https://github.com/xinlon-z/ha-ink-album/releases/download/v1.3.0/ink-album.tar /tmp/ink-album.tar
+ADD --checksum=sha256:c601ecad55e964b9b1933209c6bd0fa04b387cdebaeee1c0742b2c489827f45c https://github.com/xinlon-z/ha-ink-album/releases/download/v1.3.1/ink-album.tar /tmp/ink-album.tar
 RUN tar -xf /tmp/ink-album.tar && g++ -O3 -std=c++17 ink_album/halftone.cpp -o /build/halftone
 RUN pip install --no-cache-dir --require-hashes --only-binary=:all: --target=/build/deps -r requirements.txt
 

@@ -34,7 +34,14 @@ async def check(tmp):
             assert r.status == 200, await r.text()
             return await r.read() if d["op"] == "preview" else await r.json()
 
-        for path in ("/", "/static/app.js", "/static/locale.js", "/static/app.css", "/state"):
+        for path in (
+            "/",
+            "/static/app.js",
+            "/static/locale.js",
+            "/static/sidebar.js",
+            "/static/app.css",
+            "/state",
+        ):
             assert (await client.get(path)).status == 200
         assert (await client.get("/static/../config.py")).status == 404
         for bad_input in ([], {"op": "preview", "id": 1, "crop": {}, "style": "invalid"}):

@@ -46,7 +46,11 @@ Drag to pan, pinch or use the zoom slider, rotate and adjust red intensity. Sele
 
 ## Appearance and timing
 
-Browser language and system appearance are the defaults. Select English or Chinese and Light or Dark to override them on this browser. Choose the system options to resume automatic switching.
+Open Ink Album from the sidebar. In automatic mode the editor follows the Home Assistant user language, with the browser language as a fallback. Chinese locales use Simplified Chinese. Other locales use English. The sidebar follows Home Assistant even when you override the editor language.
+
+Home Assistant registers a fixed English panel title. After a full Home Assistant page reload, the sidebar can show **Ink Album** until you first open the app. The bundled script updates the current sidebar entry and its tooltip on supported same-origin frontends. It needs no extra configuration or permissions. It does not modify Home Assistant files. If the sidebar is rebuilt or the language changes while the app is closed, reopen Ink Album to refresh its label. Unsupported layouts retain the default title.
+
+System appearance is the default. Select English or Chinese and Light or Dark to override them on this browser. Choose the system options to resume automatic switching.
 
 Set **Photo interval** from 5 to 10,080 minutes in five-minute steps and press **Apply**. The next wake checks the new interval against the last confirmed photo. Between refreshes the screen retains its previous time and readings. The app shows the latest sensor sample separately. Pausing hands control to the climate automation. An empty album also uses climate mode.
 

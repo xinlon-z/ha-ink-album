@@ -69,7 +69,7 @@ const messages = {
   "Delivery failed. Retrying on next wake.": "发送失败，下次唤醒重试",
   "Imported. Frame paused": "已导入，相框已暂停",
 };
-let language;
+let language, hostLanguage;
 function translate(key) {
   return language === "zh" ? (messages[key] ?? key) : key;
 }
@@ -95,7 +95,7 @@ function appearance() {
   const [locale, theme] = controls.map((el) => el.value);
   language =
     locale === "auto"
-      ? navigator.language.toLowerCase().startsWith("zh")
+      ? (hostLanguage || navigator.language).toLowerCase().startsWith("zh")
         ? "zh"
         : "en"
       : locale;
@@ -131,3 +131,11 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener(
   appearance,
 );
 appearance();
+try {
+  connectAlbumSidebar(window, (value) => {
+    hostLanguage = value;
+    if (controls[0].value === "auto" && language !== value) appearance();
+  });
+} catch {
+  // A frontend change must never prevent the editor from loading.
+}

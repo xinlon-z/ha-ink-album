@@ -24,7 +24,7 @@ Already running a local copy? Read [Updates and migration](ink_album/DOCS.md#upd
 | White footer | 400 × 254 | White footer, red icons and a time divider |
 | Translucent overlay | 400 × 300 | 45% transparent overlay with black icons |
 
-Choose a photo interval in five-minute steps. English and Chinese follow the browser language. Light and dark themes follow system appearance. Both settings can be overridden. Choose ordered playback or shuffle. Photos, crops and preferences stay on the Home Assistant host.
+Choose a photo interval in five-minute steps. Open Ink Album to localize its sidebar label and editor using your Home Assistant language. Standalone previews use the browser language. Light and dark themes follow system appearance. Both settings can be overridden. Choose ordered playback or shuffle. Photos, crops and preferences stay on the Home Assistant host.
 
 ## Releases
 
