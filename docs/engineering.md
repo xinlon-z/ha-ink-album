@@ -32,3 +32,17 @@ python scripts/pin_release.py --check
 ```
 
 The payload uses a fixed file list and deterministic tar headers. The store pin protects those bytes. The Python base image and Debian build tools can change between builds. The release archive is not a prebuilt container. CI runs the candidate and store image checks on native amd64 and arm64 Linux runners.
+
+## Cooperative panel refresh
+
+The original 4.2 B panel shares GPIO18 and GPIO19 with the SHT30. Keep the sensor suspended until deep sleep. Drive reset low and high for 200 ms each using scheduler delays. Panel Probe reports settled BUSY levels before and during the pull checks. It no longer samples the reset edge in a tight loop.
+
+Each 15,000-byte plane uses ten 1,500-byte writes. Release CS after every byte and yield between chunks. Send the red plane inverted and issue 0x12 only after both planes. Bound the shutdown wait before power-off to one second. Keep the OTA grace period and the final API flush on both wake paths.
+
+### Measuring changes
+
+Use a five-minute photo interval for the refresh check, then restore the original setting and observe a sample-only wake. Check for a matching refresh report and the absence of long-operation warnings from reset through shutdown. Compare ordinary wakes separately from OTA reboots. Wake processing time excludes the final API flush, maintenance and sleep entry.
+
+The first two hardware refreshes with the cooperative writer completed in 31.989 s after OTA and 29.569 s after a normal wake. Neither produced a blocking warning. Both spent about 24.47 s between the refreshing and completion reports. The following sample-only wake took 3.458 s and preserved the displayed frame. These are individual timing observations, not a power benchmark.
+
+At a 30-minute interval, a day normally includes 240 sample-only wakes and 48 refreshes. Removing one 500 ms delay per wake removes 144 seconds of fixed waits per day before scheduler overhead. Measure charge at the battery during Wi-Fi connection, transfer, panel BUSY and deep sleep before predicting battery life. Keep Wi-Fi available for refresh acknowledgements and OTA until a lower-power alternative passes reconnect and delivery tests.
