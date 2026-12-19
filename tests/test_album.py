@@ -124,6 +124,9 @@ async def check(tmp):
                 album.put(pending=i)
                 bridge.confirm("Refresh complete")
             assert sorted(cycle) == ids
+        from reliability import verify_reliability
+
+        await verify_reliability(Path(tmp))
         from tests_migration import verify_import
 
         verify_import(Path(tmp), album)

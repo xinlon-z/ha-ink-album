@@ -68,7 +68,7 @@ program = (
 #include <algorithm>
 #define id(x) x
 std::vector<uint8_t> frame;
-bool ready=false,allow_sleep=true;
+bool ready=false,allow_sleep=true,tagged_frame=false;
 int next_block=0;
 void decode(std::string picture){
 """
@@ -99,3 +99,47 @@ with tempfile.TemporaryDirectory() as folder:
     for bad in ("", packet[:-1], "BWR1;399,0,2,1,1,1;", "BWR1;0,0,1,1,2,x;"):
         assert subprocess.run([exe], input=bad.encode(), capture_output=True).returncode == 1
 print("Firmware parser OK")
+
+bitmap = config["api"]["actions"][1]["then"][0]["lambda"]
+harness = (
+    program.split("int main()")[0]
+    + """
+struct Sample {
+    std::string state="20.0 55.0 v2-1234abcd";
+    bool has_state() const {return true;}
+} sample;
+bool sample_only=false;
+void receive(int block, std::string pixels){
+"""
+    + bitmap
+    + """
+}
+int main(){
+    auto body=std::string(2000,'a');
+    auto tagged="v2-1234abcd:"+body;
+    receive(0,"v2-00000000:"+body);
+    if(next_block!=0) return 1;
+    receive(0,tagged);
+    receive(1,body);
+    receive(1,"v2-00000000:"+body);
+    if(next_block!=1) return 2;
+    for(int i=1;i<30;i++)receive(i,tagged);
+    if(!ready || frame[29999]!=0xaa) return 3;
+    ready=false;
+    for(int i=0;i<30;i++)receive(i,body);
+    if(!ready || tagged_frame) return 4;
+    ready=false;next_block=0;
+    receive(-1,"old");
+    if(sample_only) return 5;
+    receive(-1,sample.state);
+    return sample_only ? 0 : 6;
+}
+"""
+)
+with tempfile.TemporaryDirectory() as folder:
+    exe = Path(folder) / "bitmap"
+    subprocess.run(
+        ["c++", "-std=c++17", "-x", "c++", "-", "-o", exe], input=harness.encode(), check=True
+    )
+    subprocess.run([exe], check=True)
+print("Tagged and legacy bitmap actions OK")

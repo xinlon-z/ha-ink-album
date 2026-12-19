@@ -17,5 +17,13 @@ RESULT = options.get("result_entity", "sensor.e_paper_4_2_panel_result")
 FALLBACK = options.get("fallback_automation", "automation.e_paper_4_2_climate")
 
 
+_zone = None
+
+
+def set_timezone(name):
+    global _zone
+    _zone = ZoneInfo(name)
+
+
 def clock():
-    return datetime.now(ZoneInfo("Asia/Shanghai"))
+    return datetime.now(_zone) if _zone else datetime.now().astimezone()

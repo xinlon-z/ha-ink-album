@@ -40,7 +40,7 @@ Before migrating a password-based device, check its OTA log for `Encryption: off
 
 Select **Add photos** to import multiple JPEG, PNG or HEIC files. Each file must be under 32 MiB and at most 55 megapixels. The app applies orientation, scales the longer edge to at most 2560 pixels and stores a JPEG copy. Keep the originals. All users with access to the app share the album.
 
-Drag to pan, pinch or use the zoom slider, rotate and adjust red intensity. Select **Save crop**. Both layouts share the focal point and zoom. **White footer** uses a 400 × 254 crop and white footer. **Translucent overlay** uses a full photo with a 45% transparent strip. The preview uses the panel renderer. The clock uses Asia/Shanghai.
+Drag to pan, pinch or use the zoom slider, rotate and adjust red intensity. Select **Save crop**. Both layouts share the focal point and zoom. **White footer** uses a 400 × 254 crop and white footer. **Translucent overlay** uses a full photo with a 45% transparent strip. The preview uses the panel renderer. The app reads the HA time zone on connection and reconnect. It keeps the previous zone on failure and uses system time until the first successful lookup.
 
 **Earlier** and **Later** change the order. **Shuffle** plays a shuffled round before starting another. Adding photos or changing modes resets the queue. **Show next** takes priority. A manual selection overrides the schedule on the next wake. A confirmed refresh advances playback. An empty album uses the climate template.
 
@@ -55,6 +55,10 @@ System appearance is the default. Select English or Chinese and Light or Dark to
 Set **Photo interval** from 5 to 10,080 minutes in five-minute steps and press **Apply**. The next wake checks the new interval against the last confirmed photo. Between refreshes the screen retains its previous time and readings. The app shows the latest sensor sample separately. Pausing hands control to the climate automation. An empty album also uses climate mode.
 
 Install the updated reference firmware for a five-minute target wake cycle and early sleep. Network delays, clock drift, restarts and maintenance can affect upload times. Older firmware waits out the frame timeout when skipping a photo.
+
+## Device diagnostics and recovery
+
+The 1.3.2 reference firmware reports processing time in milliseconds before the maintenance wait and Wi-Fi signal in dBm. Processing time excludes final shutdown and does not measure energy. Force Stay Awake resets on boot and ends when turned off or after ten minutes. After five consecutive failed joins, the device stays awake for up to 210 additional seconds to allow password-protected fallback provisioning. Restoring power resets the failure counter.
 
 ## Updates and migration
 

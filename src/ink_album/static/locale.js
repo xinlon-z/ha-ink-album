@@ -62,6 +62,7 @@ const messages = {
   "Sample only": "仅采集 · 保留原画面",
   "Refresh complete": "刷新完成",
   Refreshing: "正在刷新",
+  "Photo removed": "照片已移除",
   "Refresh timeout": "刷新超时",
   "No BUSY pulse": "屏幕无响应",
   "Power on timeout": "屏幕上电超时",

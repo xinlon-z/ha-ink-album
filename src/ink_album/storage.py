@@ -56,6 +56,14 @@ CREATE TABLE IF NOT EXISTS prefs(k TEXT PRIMARY KEY,v TEXT);
         s.update({k: json.loads(v) for k, v in self.db.execute("SELECT * FROM prefs")})
         return s
 
+    def ids(self):
+        return [row[0] for row in self.db.execute("SELECT id FROM photos ORDER BY pos,id")]
+
+    def contains(self, photo):
+        return (
+            self.db.execute("SELECT 1 FROM photos WHERE id=?", (photo,)).fetchone() is not None
+        )
+
     def photos(self):
         return [
             dict(id=i, name=n, crop=json.loads(c))
@@ -100,7 +108,7 @@ CREATE TABLE IF NOT EXISTS prefs(k TEXT PRIMARY KEY,v TEXT);
         return row[0]
 
     def edit(self, op, i, d):
-        ids = [row["id"] for row in self.photos()]
+        ids = self.ids()
         if i not in ids:
             raise PhotoNotFound(i)
         with self.db:
@@ -112,6 +120,11 @@ CREATE TABLE IF NOT EXISTS prefs(k TEXT PRIMARY KEY,v TEXT);
                 )
             elif op == "remove":
                 self.db.execute("DELETE FROM photos WHERE id=?", (i,))
+                s = self.settings()
+                self.put(
+                    pick=None if s["pick"] == i else s["pick"],
+                    queue=[item for item in s["queue"] if item != i],
+                )
             elif op == "move":
                 n = ids.index(i)
                 ids.remove(i)

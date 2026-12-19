@@ -1,4 +1,10 @@
 globals:
+  - id: tagged_frame
+    type: bool
+    initial_value: 'false'
+  - id: recovery
+    type: bool
+    initial_value: 'false'
   - id: sample_only
     type: bool
     initial_value: 'false'
@@ -37,7 +43,7 @@ esphome:
         - lambda: |-
             if (std::isfinite(id(room_t).state) && std::isfinite(id(room_rh).state)) {
               char buf[64];
-              snprintf(buf,sizeof(buf),"%.1f %.1f %08x",id(room_t).state,id(room_rh).state,unsigned(esp_random()));
+              snprintf(buf,sizeof(buf),"%.1f %.1f v2-%08x",id(room_t).state,id(room_rh).state,unsigned(esp_random()));
               id(sample).publish_state(buf);
             }
         - wait_until:
@@ -55,11 +61,35 @@ esphome:
               - lambda: |-
                   id(panel_result).publish_state(id(sample_only) ? "Sample only" : "No frame or OTA");
               - delay: 500ms
+        # Retain only a counter across deep sleep, never write it to flash.
+        - lambda: |-
+            static RTC_DATA_ATTR uint32_t missed_joins = 0;
+            if (wifi::global_wifi_component->is_connected()) {
+              missed_joins = 0;
+              id(awake_ms).publish_state(millis());
+              id(signal_dbm).publish_state(wifi::global_wifi_component->wifi_rssi());
+            } else if (++missed_joins >= 5) {
+              missed_joins = 0;
+              id(recovery) = true;
+            }
+        - if:
+            condition:
+              lambda: return id(recovery);
+            then:
+              - wait_until:
+                  condition:
+                    wifi.connected:
+                  timeout: 210s
         - if:
             condition:
               switch.is_on: force_awake
             then:
-              - delay: 10min
+              - wait_until:
+                  condition:
+                    switch.is_off: force_awake
+                  timeout: 10min
+              - switch.turn_off: force_awake
+        - delay: 150ms
         - wait_until:
             condition:
               lambda: return id(allow_sleep);
@@ -80,7 +110,7 @@ switch:
     name: "Force Stay Awake"
     id: force_awake
     optimistic: true
-    restore_mode: RESTORE_DEFAULT_OFF
+    restore_mode: ALWAYS_OFF
     icon: mdi:sleep-off
 
 # Enable logging
@@ -88,6 +118,7 @@ logger:
 
 # Enable Home Assistant API
 api:
+  batch_delay: 50ms
   actions:
     - action: draw
       variables:
@@ -98,6 +129,7 @@ api:
             auto &f = id(frame);
             // BWR1: x,y,pixel width,row height,ink,bitmap;
             if (picture.size()<6 || memcmp(picture.c_str(),"BWR1;",5)!=0 || picture[picture.size()-1] != ';') return;
+            id(tagged_frame) = false;
             f.assign(30000, 0);
             std::fill_n(f.begin(), 15000, 255);
             id(next_block) = 0;
@@ -139,12 +171,23 @@ api:
               id(sample_only) = true;
               return;
             }
-            if (id(ready) || !id(allow_sleep) || block<0 || block>=30 || pixels.size()!=2000) return;
-            if (block==0) { id(next_block)=0; id(frame).resize(30000); }
-            if (block!=id(next_block)) return;
+            if (id(ready) || id(sample_only) || !id(allow_sleep) || block<0 || block>=30) return;
+            const bool tagged = pixels.size() == 2012;
+            if (tagged) {
+              const auto &sample_text = id(sample).state;
+              if (sample_text.size() < 11 || pixels[11] != ':' ||
+                  memcmp(pixels.c_str(), sample_text.data()+sample_text.size()-11, 11) != 0) return;
+            } else if (pixels.size()!=2000) return;
+            if (block==0) {
+              id(tagged_frame)=tagged;
+              id(next_block)=0;
+              id(frame).resize(30000);
+            }
+            if (block!=id(next_block) || tagged!=id(tagged_frame)) return;
+            const char *payload = pixels.c_str() + (tagged ? 12 : 0);
             auto digit=[](char c){ return c>='0' && c<='9' ? c-'0' : c>='a' && c<='f' ? c-'a'+10 : -1; };
             for (int i=0;i<1000;i++) {
-              int a=digit(pixels[2*i]), b=digit(pixels[2*i+1]);
+              int a=digit(payload[2*i]), b=digit(payload[2*i+1]);
               if (a<0 || b<0) return;
               id(frame)[block*1000+i]=(a<<4)|b;
             }
@@ -182,6 +225,7 @@ wifi:
 
   # Enable fallback hotspot (captive portal) in case wifi connection fails
   ap:
+    ap_timeout: 90s
     ssid: !secret epaper_ap_ssid
     password: !secret epaper_ap_password
 
@@ -193,6 +237,21 @@ i2c:
 
 # SHT30 sensor configuration
 sensor:
+  - platform: template
+    name: "Wake processing time"
+    id: awake_ms
+    entity_category: diagnostic
+    unit_of_measurement: ms
+    accuracy_decimals: 0
+    update_interval: never
+  - platform: template
+    name: "Wake WiFi RSSI"
+    id: signal_dbm
+    entity_category: diagnostic
+    device_class: signal_strength
+    unit_of_measurement: dBm
+    accuracy_decimals: 0
+    update_interval: never
   - platform: sht3xd
     id: sht_board
     i2c_id: bus_a
@@ -311,6 +370,16 @@ script:
               gpio_set_level(dio,1); gpio_set_level(clk,1);
               break;
           }
+  - id: report_panel
+    parameters:
+      result_text: string
+    then:
+      - lambda: |-
+          if (id(tagged_frame)) {
+            const auto &sample_text = id(sample).state;
+            result_text += " " + std::string(sample_text.data()+sample_text.size()-11, 11);
+          }
+          id(panel_result).publish_state(result_text);
   - id: show_frame
     then:
       - script.execute: {id: panel_io, phase: 0}
@@ -328,17 +397,30 @@ script:
           then:
             - script.execute: {id: panel_io, phase: 2}
             - delay: 100ms
-            - lambda: |-
-                id(panel_result).publish_state(gpio_get_level(GPIO_NUM_32) ? "No BUSY pulse" : "Refreshing");
+            - if:
+                condition:
+                  lambda: return !gpio_get_level(GPIO_NUM_32);
+                then:
+                  - script.execute: {id: report_panel, result_text: "Refreshing"}
+                else:
+                  - script.execute: {id: report_panel, result_text: "No BUSY pulse"}
             - wait_until:
                 condition:
                   lambda: return gpio_get_level(GPIO_NUM_32);
                 timeout: 40s
-            - lambda: |-
-                if (!gpio_get_level(GPIO_NUM_32)) id(panel_result).publish_state("Refresh timeout");
-                else if (id(panel_result).state=="Refreshing") id(panel_result).publish_state("Refresh complete");
+            - if:
+                condition:
+                  lambda: return !gpio_get_level(GPIO_NUM_32);
+                then:
+                  - script.execute: {id: report_panel, result_text: "Refresh timeout"}
+                else:
+                  - if:
+                      condition:
+                        lambda: return id(panel_result).state.substr(0,10) == "Refreshing";
+                      then:
+                        - script.execute: {id: report_panel, result_text: "Refresh complete"}
           else:
-            - lambda: id(panel_result).publish_state("Power on timeout");
+            - script.execute: {id: report_panel, result_text: "Power on timeout"}
       - script.execute: {id: panel_io, phase: 3}
       - delay: 100ms
       - wait_until:
