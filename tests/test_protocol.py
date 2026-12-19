@@ -143,3 +143,78 @@ with tempfile.TemporaryDirectory() as folder:
     )
     subprocess.run([exe], check=True)
 print("Tagged and legacy bitmap actions OK")
+
+# Exercise the actual panel writer. Capture each byte on rising clock edges.
+scripts = {item["id"]: item["then"] for item in config["script"]}
+writer = scripts["panel_io"][0]["lambda"]
+show = scripts["show_frame"]
+transfer = next(item["if"]["then"] for item in show if "if" in item)
+phases = []
+for step in transfer:
+    if "repeat" in step:
+        loop = step["repeat"]
+        action, pause = loop["then"]
+        assert pause == {"delay": "1ms"}
+        expression = action["script.execute"]["phase"]
+        assert expression in ("return 10 + iteration;", "return 20 + iteration;")
+        phases.extend(int(expression.split()[1]) + i for i in range(loop["count"]))
+    elif "script.execute" in step:
+        phases.append(step["script.execute"]["phase"])
+assert phases == [2, *range(10, 20), 5, *range(20, 30), 6]
+assert "delay(" not in writer
+assert [s["delay"] for s in show if "delay" in s][:3] == ["200ms"] * 3
+capture = (
+    """
+#include <cassert>
+#include <vector>
+#include <cstdint>
+#define id(x) x
+constexpr int GPIO_NUM_0=0, GPIO_NUM_12=12, GPIO_NUM_17=17, GPIO_NUM_18=18,
+              GPIO_NUM_19=19, GPIO_NUM_32=32;
+constexpr int GPIO_MODE_INPUT=0, GPIO_MODE_OUTPUT=1, GPIO_FLOATING=2;
+void gpio_set_direction(int,int){}
+void gpio_set_pull_mode(int,int){}
+int gpio_get_level(int){return 1;}
+void gpio_reset_pin(int){}
+std::vector<uint8_t> frame(30000);
+std::vector<int> wire;
+int pins[33]={}, value=0, bits=0;
+void gpio_set_level(int pin,int state){
+    pins[pin]=state;
+    if(pin==18 && state && !pins[12]){
+        value=(value<<1)|pins[19];
+        ++bits;
+    }
+    if(pin==12 && state){
+        assert(bits==8);
+        wire.push_back(value+256*pins[0]);
+        bits=value=0;
+    }
+}
+void write_phase(int phase){
+"""
+    + writer
+    + """
+}
+int main(){
+    for(int i=0;i<30000;++i) frame[i]=(i*31+i/256)&255;
+    for(int phase : {PHASES}){
+        write_phase(phase);
+        assert(pins[12] && bits==0);
+    }
+    std::vector<int> expected={0,271,0x50,503,0x10};
+    for(int i=0;i<15000;++i) expected.push_back(256+frame[i]);
+    expected.push_back(0x13);
+    for(int i=15000;i<30000;++i) expected.push_back(511-frame[i]);
+    expected.push_back(0x12);
+    assert(wire==expected);
+}
+""".replace("PHASES", ",".join(map(str, phases)))
+)
+with tempfile.TemporaryDirectory() as folder:
+    exe = Path(folder) / "panel"
+    subprocess.run(
+        ["c++", "-std=c++17", "-x", "c++", "-", "-o", exe], input=capture.encode(), check=True
+    )
+    subprocess.run([exe], check=True)
+print("Panel command stream and both 15000-byte planes OK")

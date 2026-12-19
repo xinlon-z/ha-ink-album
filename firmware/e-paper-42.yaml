@@ -50,6 +50,7 @@ esphome:
             condition:
               lambda: return id(sample_only) || id(ready) || !id(allow_sleep);
             timeout: 22s
+        # Keep a window for queued OTA to claim this wake.
         - delay: 500ms
         - if:
             condition:
@@ -60,7 +61,6 @@ esphome:
             else:
               - lambda: |-
                   id(panel_result).publish_state(id(sample_only) ? "Sample only" : "No frame or OTA");
-              - delay: 500ms
         # Retain only a counter across deep sleep, never write it to flash.
         - lambda: |-
             static RTC_DATA_ATTR uint32_t missed_joins = 0;
@@ -307,6 +307,17 @@ script:
             send(false,op);
             for(auto b:bytes) send(true,b);
           };
+          // Phases 10..29 carry ten 30-row chunks per plane. CS is idle between chunks.
+          constexpr int chunk_size = 1500;
+          if (phase >= 10 && phase < 30) {
+            const int offset = (phase - 10) * chunk_size;
+            const auto &pixels = id(frame);
+            for (int i = offset; i < offset + chunk_size; ++i) {
+              const uint8_t b = pixels[i];
+              send(true, i >= 15000 ? uint8_t(~b) : b);
+            }
+            return;
+          }
           switch(phase){
             case 0:
               // SHT30 polling is suspended. Disconnect I2C before bit-banging SPI.
@@ -319,50 +330,25 @@ script:
               gpio_set_direction(busy,GPIO_MODE_INPUT);
               gpio_set_pull_mode(busy,GPIO_FLOATING);
               break;
-            case 5: {
-              // Distinguish a driven BUSY line from an open input without driving it.
-              gpio_set_level(rst,0);
-              delay(200);
-              gpio_set_level(rst,1);
-              unsigned high=0;
-              for(int i=0;i<2000;i++){
-                high+=gpio_get_level(busy);
-                delayMicroseconds(10);
-              }
-              delay(180);
-              int before=gpio_get_level(busy);
-              gpio_set_pull_mode(busy,GPIO_PULLUP_ONLY);
-              delay(2);
-              int up=gpio_get_level(busy);
-              gpio_set_pull_mode(busy,GPIO_PULLDOWN_ONLY);
-              delay(2);
-              int down=gpio_get_level(busy);
-              gpio_set_pull_mode(busy,GPIO_FLOATING);
-              char info[96];
-              snprintf(info,sizeof(info),"B: BUSY %d, pulls %d/%d, reset high %u/2000",before,up,down,high);
-              id(panel_chip).publish_state(info);
-              break;
-            }
             case 1:
               cmd(6,{0x17,0x17,0x17}); send(false,4);
               break;
             case 2:
               cmd(0,{15}); cmd(0x50,{0xf7});
-              for(int plane=0;plane<2;plane++) {
-                send(false,plane ? 0x13 : 0x10);
-                delay(2);
-                for(int i=0;i<15000;i++) {
-                  uint8_t b=id(frame)[plane*15000+i];
-                  send(true,plane ? uint8_t(~b) : b);
-                }
-              }
+              send(false,0x10);
+              break;
+            case 5:
+              send(false,0x13);
+              break;
+            case 6:
               send(false,0x12);
               break;
             case 3:
               if(gpio_get_level(busy)){
                 cmd(0x50,{0x17}); cmd(0x82,{0}); cmd(1,{2,0,0,0});
-                for(int j=0;j<100 && !gpio_get_level(busy);j++) delay(10);
               }
+              break;
+            case 7:
               send(false,2);
               break;
             case 4:
@@ -384,7 +370,24 @@ script:
     then:
       - script.execute: {id: panel_io, phase: 0}
       - delay: 200ms
-      - script.execute: {id: panel_io, phase: 5}
+      - lambda: gpio_set_level(GPIO_NUM_17, 0);
+      - delay: 200ms
+      - lambda: gpio_set_level(GPIO_NUM_17, 1);
+      - delay: 200ms
+      # Sample the settled BUSY line without spinning through the reset edge.
+      - lambda: |-
+          constexpr auto busy = GPIO_NUM_32;
+          const int before = gpio_get_level(busy);
+          gpio_set_pull_mode(busy, GPIO_PULLUP_ONLY);
+          delayMicroseconds(2000);
+          const int up = gpio_get_level(busy);
+          gpio_set_pull_mode(busy, GPIO_PULLDOWN_ONLY);
+          delayMicroseconds(2000);
+          const int down = gpio_get_level(busy);
+          gpio_set_pull_mode(busy, GPIO_FLOATING);
+          char info[48];
+          snprintf(info, sizeof(info), "B: BUSY %d, pulls %d/%d", before, up, down);
+          id(panel_chip).publish_state(info);
       - script.execute: {id: panel_io, phase: 1}
       - delay: 100ms
       - wait_until:
@@ -396,6 +399,20 @@ script:
             lambda: return gpio_get_level(GPIO_NUM_32);
           then:
             - script.execute: {id: panel_io, phase: 2}
+            - delay: 2ms
+            - repeat:
+                count: 10
+                then:
+                  - script.execute: {id: panel_io, phase: !lambda "return 10 + iteration;"}
+                  - delay: 1ms
+            - script.execute: {id: panel_io, phase: 5}
+            - delay: 2ms
+            - repeat:
+                count: 10
+                then:
+                  - script.execute: {id: panel_io, phase: !lambda "return 20 + iteration;"}
+                  - delay: 1ms
+            - script.execute: {id: panel_io, phase: 6}
             - delay: 100ms
             - if:
                 condition:
@@ -421,7 +438,16 @@ script:
                         - script.execute: {id: report_panel, result_text: "Refresh complete"}
           else:
             - script.execute: {id: report_panel, result_text: "Power on timeout"}
-      - script.execute: {id: panel_io, phase: 3}
+      - if:
+          condition:
+            lambda: return gpio_get_level(GPIO_NUM_32);
+          then:
+            - script.execute: {id: panel_io, phase: 3}
+            - wait_until:
+                condition:
+                  lambda: return gpio_get_level(GPIO_NUM_32);
+                timeout: 1s
+      - script.execute: {id: panel_io, phase: 7}
       - delay: 100ms
       - wait_until:
           condition:
@@ -432,4 +458,3 @@ script:
             lambda: return gpio_get_level(GPIO_NUM_32);
           then:
             - script.execute: {id: panel_io, phase: 4}
-      - delay: 500ms
