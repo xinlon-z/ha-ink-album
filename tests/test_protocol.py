@@ -109,6 +109,8 @@ struct Sample {
     bool has_state() const {return true;}
 } sample;
 bool sample_only=false;
+uint32_t first_reply_ms=0;
+uint32_t millis(){return 123;}
 void receive(int block, std::string pixels){
 """
     + bitmap
@@ -158,7 +160,7 @@ for step in transfer:
         expression = action["script.execute"]["phase"]
         assert expression in ("return 10 + iteration;", "return 20 + iteration;")
         phases.extend(int(expression.split()[1]) + i for i in range(loop["count"]))
-    elif "script.execute" in step:
+    elif step.get("script.execute", {}).get("id") == "panel_io":
         phases.append(step["script.execute"]["phase"])
 assert phases == [2, *range(10, 20), 5, *range(20, 30), 6]
 assert "delay(" not in writer
@@ -218,3 +220,69 @@ with tempfile.TemporaryDirectory() as folder:
     )
     subprocess.run([exe], check=True)
 print("Panel command stream and both 15000-byte planes OK")
+
+# Exercise the firmware's power transitions, including partial driver failures.
+power = scripts["wait_power"][0]["lambda"]
+power_test = (
+    """
+#include <cassert>
+#define id(x) x
+#define ESP_LOGI(...)
+#define ESP_LOGW(...)
+struct esp_pm_config_t {int min_freq_mhz, max_freq_mhz;};
+enum wifi_ps_type_t {WIFI_PS_NONE, WIFI_PS_MIN_MODEM, WIFI_PS_MAX_MODEM};
+constexpr int ESP_OK=0;
+bool allow_sleep=true, fail_cpu=false, fail_wifi=false;
+struct {bool state;} force_awake{};
+esp_pm_config_t cpu{240,240};
+wifi_ps_type_t ps=WIFI_PS_MIN_MODEM;
+int esp_pm_get_configuration(esp_pm_config_t *p){*p=cpu;return 0;}
+int esp_pm_configure(esp_pm_config_t *p){if(fail_cpu)return -1;cpu=*p;return 0;}
+int esp_wifi_get_ps(wifi_ps_type_t *p){*p=ps;return 0;}
+int esp_wifi_set_ps(wifi_ps_type_t p){if(fail_wifi)return -1;ps=p;return 0;}
+int esp_clk_cpu_freq(){return cpu.max_freq_mhz*1000000;}
+void transition(bool enable){
+"""
+    + power
+    + """
+}
+int main(){
+    for(int i=0;i<4;++i){
+        fail_cpu=i&1;fail_wifi=i&2;
+        transition(true);transition(true);
+        assert(cpu.max_freq_mhz==(fail_cpu?240:80));
+        assert(ps==(fail_wifi?WIFI_PS_MIN_MODEM:WIFI_PS_MAX_MODEM));
+        fail_cpu=fail_wifi=false;
+        transition(false);transition(false);
+        assert(cpu.max_freq_mhz==240 && ps==WIFI_PS_MIN_MODEM);
+    }
+    allow_sleep=false;transition(true);
+    assert(cpu.max_freq_mhz==240 && ps==WIFI_PS_MIN_MODEM);
+    allow_sleep=true;force_awake.state=true;transition(true);
+    assert(cpu.max_freq_mhz==240 && ps==WIFI_PS_MIN_MODEM);
+}
+"""
+)
+with tempfile.TemporaryDirectory() as folder:
+    exe = Path(folder) / "power"
+    subprocess.run(
+        ["c++", "-std=c++17", "-x", "c++", "-", "-o", exe],
+        input=power_test.encode(),
+        check=True,
+    )
+    subprocess.run([exe], check=True)
+wait_index = transfer.index(
+    next(step for step in transfer if step.get("wait_until", {}).get("timeout") == "40s")
+)
+restore = {"script.execute": {"id": "wait_power", "enable": False}}
+assert transfer[wait_index + 1] == restore
+assert config["ota"][0]["on_begin"]["then"][0] == restore
+sht = next(sensor for sensor in config["sensor"] if sensor["id"] == "sht_board")
+assert sht["update_interval"] == "never"
+for channel in ("temperature", "humidity"):
+    assert sht[channel]["filters"][-1]["median"] == {
+        "window_size": 3,
+        "send_every": 3,
+        "send_first_at": 3,
+    }
+print("Power transitions, OTA restore and sampling configuration OK")
