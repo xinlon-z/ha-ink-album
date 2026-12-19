@@ -14,6 +14,7 @@ FILES = (
     "frame.py",
     "images.py",
     "storage.py",
+    "migration.py",
     "home_assistant.py",
     "web.py",
     "halftone.cpp",

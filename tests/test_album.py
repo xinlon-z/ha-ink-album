@@ -95,6 +95,9 @@ async def check(tmp):
                 album.put(pending=i)
                 bridge.confirm("Refresh complete")
             assert sorted(cycle) == ids
+        from tests_migration import verify_import
+
+        verify_import(Path(tmp), album)
         for i in ids:
             await post(op="remove", id=i)
         ha.send.reset_mock()

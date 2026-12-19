@@ -1,10 +1,5 @@
-Ink Album 1.2.0 moves the Home Assistant store build to a versioned release archive with a pinned SHA-256 digest. Runtime Python dependencies are locked and checked during installation.
+Ink Album 1.2.1 adds a one-time offline importer for local installations moving to the Home Assistant repository. Existing albums are never replaced. A new import starts paused, verifies every photo, thumbnail, crop, position and playback preference, and leaves the original backup intact.
 
-- English interface, documentation, configuration and comments.
-- Separate image processing, album storage, Home Assistant integration and HTTP modules.
-- Failed refreshes clear the pending photo so a late completion cannot advance playback.
-- Retains the album database format, device protocol, B1 and B2 layouts, and native ESPHome OTA.
+The app requests read-only access to its own configuration folder for the optional import. Before the first start, follow the instructions in DOCS.md. An existing installation needs no import when updating from the same repository.
 
-Back up your app before updating. Existing users should keep their configured sensor and fallback automation IDs. Fresh installs use the English fallback automation ID. A local installation and a repository installation have separate data directories. See the migration guide before switching.
-
-The attached tar file is a runtime payload for the store Dockerfile. It contains no firmware or credentials.
+Native AMD64 and ARM64 runners now build and render both layouts before release. The device protocol and ESPHome OTA are unchanged.

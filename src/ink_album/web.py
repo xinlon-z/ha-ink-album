@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from pathlib import Path
 
 from aiohttp import web
 from PIL import Image
@@ -9,6 +10,7 @@ from PIL import Image
 from .config import DATA, ROOT, TOKEN, clock
 from .home_assistant import Bridge
 from .images import compute, encode, normalize, paint, params
+from .migration import import_once
 from .storage import Album, PhotoNotFound
 
 
@@ -121,6 +123,8 @@ async def index(req):
 
 def create_app(data=DATA, bridge=None):
     if bridge is None:
+        if TOKEN:
+            import_once(Path("/config"), data / "album.sqlite")
         bridge = Bridge(Album(data / "album.sqlite"))
     api = API(bridge.album, bridge)
     app = web.Application(middlewares=[guard], client_max_size=32 * 1024 * 1024)

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.1
+
+- Import a verified standalone database from the read-only app configuration folder on first startup.
+- Preserve photos, thumbnails, crops, order, playback mode and queue. Start imported albums paused.
+- Run container and rendering checks on native AMD64 and ARM64 runners.
+
 ## 1.2.0
 
 - Install from the versioned GitHub Release with a pinned SHA-256 digest.

@@ -42,8 +42,14 @@ Drag to pan, pinch or use the zoom slider, rotate and adjust red intensity. Sele
 
 Back up the app before updates. The database is stored at `/data/album.sqlite`. Updating the same repository installation preserves this directory. The host downloads the versioned release during a build and needs access to GitHub Releases, Docker Hub, Debian and PyPI. A checksum mismatch stops the build. Refresh the store and check the release notes before retrying. Restore the app backup if necessary.
 
-Home Assistant gives local and repository installations separate IDs and storage. Adding the repository leaves a running local app unchanged. There is no automatic database transfer.
+Home Assistant gives local and repository installations separate IDs and storage. Adding the repository leaves a running local app unchanged.
 
-1. Back up the local app and keep it installed. Install the repository app with playback disabled. Configure its entities, import your originals and check the crops.
-2. Pause the local app, disable its automatic startup and stop it. Enable the repository app. Check for a completed refresh on the next wake.
-3. To revert, pause and stop the repository app, restore startup on the local app and enable playback there.
+### Migrate from a local installation
+
+1. Install the repository app but leave it stopped. Do not start the new app before staging the snapshot. Set its sensor and fallback automation IDs. A normal update within the same repository needs no import.
+2. Make a local backup of the source app. Use a consistent, standalone copy of its data/album.sqlite from a trusted backup. Never copy an active database or omit a required write-ahead log. Keep a separate copy of the backup for rollback.
+3. In the new app's own configuration folder, place the snapshot as import.sqlite and its lowercase SHA-256 digest alone as import.sha256. Supervisor mounts that folder read-only at /config. These files contain private album data. Keep them on the HA host.
+4. Start the repository app. On first launch only, it verifies the digest, checks SQLite integrity, copies rows into a new database and compares every stored photo, thumbnail, crop, position and playback setting. A failed check stops startup. An existing destination database always takes precedence.
+5. Look for the verified photo count in the logs. Compare the two albums while the new app is paused. Remove the staged files after verification. Keep the original backup.
+6. Pause the old app, disable its automatic startup and stop it. Enable the repository app and verify a completed refresh on the next wake. Never enable both senders.
+7. To roll back, pause and stop the repository app, then restore automatic startup and playback on the original installation.

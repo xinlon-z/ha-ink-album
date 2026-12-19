@@ -1,6 +1,6 @@
 name: Ink Album
 slug: ink_album
-version: "1.2.0"
+version: "1.2.1"
 description: Crop, preview and rotate photos on a 4.2-inch three-color display
 arch: [amd64, aarch64]
 startup: application
@@ -12,6 +12,9 @@ panel_icon: mdi:image-multiple-outline
 panel_title: Ink Album
 homeassistant_api: true
 url: https://github.com/xinlon-z/ha-ink-album
+map:
+  - type: app_config
+    read_only: true
 options:
   sample_entity: sensor.e_paper_4_2_panel_sample
   result_entity: sensor.e_paper_4_2_panel_result
