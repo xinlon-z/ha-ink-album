@@ -1,11 +1,15 @@
+import subprocess
+import tempfile
 from datetime import datetime
+from pathlib import Path
 from types import SimpleNamespace as NS
-import yaml, jinja2
-from PIL import Image, ImageDraw
 
-template = yaml.safe_load(open("examples/automation.yaml"))["actions"][0]["data"][
-    "picture"
-]
+import jinja2
+import yaml
+from PIL import Image, ImageDraw
+from scripts.dither import convert
+
+template = yaml.safe_load(open("examples/automation.yaml"))["actions"][0]["data"]["picture"]
 for vals in ("23.6 56.2", "-40.0 100.0", "125.0 0.0"):
     frame = jinja2.Template(template).render(
         now=lambda: datetime(2026, 12, 18, 16, 35),
@@ -26,14 +30,11 @@ for vals in ("23.6 56.2", "-40.0 100.0", "125.0 0.0"):
         )
         for b in bits:
             if b == "1":
-                draw.rectangle(
-                    (x, y, x + w - 1, y + h - 1), fill=["white", "black", "red"][c]
-                )
+                draw.rectangle((x, y, x + w - 1, y + h - 1), fill=["white", "black", "red"][c])
             x += w
     print(vals, len(frame))
     if vals.startswith("23"):
         image.save("preview.png")
-from dither import convert
 
 with Image.open("preview.png") as original:
     preview, data = convert(original)
@@ -46,8 +47,6 @@ with Image.open("preview.png") as original:
 print("120000 pixels OK")
 
 # Compile the actual packet parser on the host, then compare both planes.
-import subprocess, tempfile
-from pathlib import Path
 
 
 class Config(yaml.SafeLoader):
@@ -55,7 +54,7 @@ class Config(yaml.SafeLoader):
 
 
 Config.add_constructor("!secret", lambda loader, node: None)
-config = yaml.load(Path("e-paper-42.yaml").read_text(), Loader=Config)
+config = yaml.load(Path("firmware/e-paper-42.yaml").read_text(), Loader=Config)
 parser = config["api"]["actions"][0]["then"][0]["lambda"]
 program = (
     """
@@ -97,8 +96,5 @@ with tempfile.TemporaryDirectory() as folder:
     )
     assert subprocess.check_output([exe], input=packet.encode()) == data
     for bad in ("", packet[:-1], "BWR1;399,0,2,1,1,1;", "BWR1;0,0,1,1,2,x;"):
-        assert (
-            subprocess.run([exe], input=bad.encode(), capture_output=True).returncode
-            == 1
-        )
+        assert subprocess.run([exe], input=bad.encode(), capture_output=True).returncode == 1
 print("Firmware parser OK")

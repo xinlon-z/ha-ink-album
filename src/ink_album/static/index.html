@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <title>Ink Album</title>
+  <link rel="stylesheet" href="static/app.css" />
+  <main>
+    <header>
+      <div class="tools" style="margin: 0">
+        <i class="logo"></i>
+        <h1>Ink Album</h1>
+        <span id="connection"></span>
+      </div>
+      <label class="upload"
+        >+ Add photos<input
+          id="files"
+          type="file"
+          multiple
+          accept="image/*,.heic,.heif"
+          hidden
+      /></label>
+    </header>
+    <section>
+      <div class="row">
+        <div class="switch">
+          <button data-style="B1">B1 White strip</button
+          ><button data-style="B2">B2 Translucent strip</button>
+        </div>
+        <button id="enable"></button>
+      </div>
+      <p id="info"></p>
+      <div id="empty" hidden>Add a photo to start your album</div>
+      <div id="editor">
+        <div class="views">
+          <article>
+            <h2>Crop <small>Drag to move · Pinch to zoom</small></h2>
+            <div class="screen">
+              <div id="crop"><img id="source" draggable="false" /></div>
+            </div>
+            <div class="tools">
+              Zoom<input
+                id="zoom"
+                type="range"
+                min="1"
+                max="5"
+                step=".01"
+              /><button id="rotate">↻ Rotate</button
+              ><button id="reset">Reset</button>
+            </div>
+          </article>
+          <article>
+            <h2>Panel preview <small id="hint">400 × 300</small></h2>
+            <div class="screen"><img id="preview" /></div>
+            <div class="tools">
+              Red<input
+                id="red"
+                type="range"
+                min="0"
+                max="2"
+                step=".01"
+              /><output id="ratio"></output
+              ><button id="save" class="primary">Save crop</button>
+            </div>
+          </article>
+        </div>
+        <div class="actions">
+          <strong id="name"></strong><button id="left">← Earlier</button
+          ><button id="right">Later →</button
+          ><button id="pick">Show next</button
+          ><button id="remove" class="danger">Remove</button>
+        </div>
+      </div>
+    </section>
+    <section>
+      <div class="row">
+        <h2>Photos <small id="count"></small></h2>
+        <div class="switch">
+          <button data-mode="order">In order</button
+          ><button data-mode="shuffle">Shuffle</button>
+        </div>
+      </div>
+      <div id="photos"></div>
+    </section>
+    <div id="notice" role="status"></div>
+  </main>
+  <script src="static/app.js" defer></script>
+</html>

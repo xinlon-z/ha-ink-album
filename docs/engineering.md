@@ -1,0 +1,32 @@
+# Architecture and releases
+
+## Runtime
+
+The aiohttp application owns one SQLite connection on the event loop. The storage module holds preferences, original JPEG copies, thumbnails and normalized crop coordinates. The browser edits a working copy and sends preview requests. Only a save changes the stored crop. The image module delegates CPU work to a bounded worker pool. The renderer performs a multiscale direct search over three inks and draws the information strip at native resolution.
+
+The bridge subscribes to Home Assistant state events over the Supervisor WebSocket. A sample contains two readings and a nonce. Repeated samples do not trigger retransmission. Each accepted sample gets a 17-second delivery budget inside the firmware's 22-second wait. The firmware then refreshes and sleeps for five minutes.
+
+The bitmap action accepts blocks 0 through 29 in order. Each block carries 1,000 bytes as 2,000 hex characters. The first 15,000 bytes encode black as zero. The second 15,000 encode red as one. Both planes use the most significant bit first. The device handles the original B panel's red polarity. A refresh acknowledgement commits the pending photo. A reported panel failure clears it without consuming the queue.
+
+Ingress restricts the remote address to the Supervisor proxy. State-changing requests require the custom X-Album header. The Supervisor token stays on the server. Never distribute the database, private configuration, OTA keys or compiled firmware.
+
+## Release procedure
+
+Use a release branch and keep main on the last verified version. Home Assistant follows main. Do not merge an unreleased store manifest.
+
+1. Change the quoted version in ink_album/config.yaml. Update the changelog and docs/release-notes.md. For dependency changes, edit src/requirements.in and regenerate the lock with the command below.
+2. Run the checks and pin the store download. Commit the version, code, lock and installer together. Push the branch and wait for **verify**.
+3. Tag that exact commit with a stable tag such as v1.2.0 and push the tag. Only the tag job has release write permission. It verifies the tag, manifest and digest before creating a GitHub Release with ink-album.tar and SHA256SUMS.
+4. Wait for **store**. This builds the unmodified installer from the published archive and renders both layouts. Confirm that the public asset is downloadable. Fast-forward main to the verified tag and refresh the HA store. Confirm the repository app version before offering an update.
+5. If verification fails, keep main on the previous version. Never retarget a published tag or replace an asset. Correct the problem in a new patch release. Restore an app backup to roll back an installed version.
+
+```sh
+uv pip compile src/requirements.in --python-version 3.13 --no-header --generate-hashes --only-binary :all: --output-file src/requirements.txt
+ruff check src scripts tests
+ruff format --check src scripts tests
+bash scripts/check.sh
+python scripts/pin_release.py
+python scripts/pin_release.py --check
+```
+
+The payload uses a fixed file list and deterministic tar headers. The store pin protects those bytes. The Python base image and Debian build tools can change between builds. The release archive is not a prebuilt container. CI uses an amd64 Linux runner. Check aarch64 on a compatible host before relying on it.

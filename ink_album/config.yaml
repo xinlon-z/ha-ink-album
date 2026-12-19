@@ -1,7 +1,7 @@
-name: 墨水相框
+name: Ink Album
 slug: ink_album
-version: "1.1.0"
-description: 4.2 英寸三色电子相框 · 裁剪、预览与轮播
+version: "1.2.0"
+description: Crop, preview and rotate photos on a 4.2-inch three-color display
 arch: [amd64, aarch64]
 startup: application
 boot: auto
@@ -9,13 +9,13 @@ init: false
 ingress: true
 ingress_port: 8099
 panel_icon: mdi:image-multiple-outline
-panel_title: 墨水相框
+panel_title: Ink Album
 homeassistant_api: true
 url: https://github.com/xinlon-z/ha-ink-album
 options:
   sample_entity: sensor.e_paper_4_2_panel_sample
   result_entity: sensor.e_paper_4_2_panel_result
-  fallback_automation: automation.e_paper_4_2_san_se_wen_shi_du
+  fallback_automation: automation.e_paper_4_2_climate
 schema:
   sample_entity: "match(^sensor[.][a-z0-9_]+$)"
   result_entity: "match(^sensor[.][a-z0-9_]+$)"

@@ -1,1 +1,1 @@
-album/halftone.cpp
+src/ink_album/halftone.cpp

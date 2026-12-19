@@ -1,9 +1,12 @@
 """Photo frame renderer for a 400 x 300 black/white/red panel."""
 
-from pathlib import Path
 import subprocess
-from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageFilter
+from pathlib import Path
+from threading import Lock
 
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
+
+_compile_lock = Lock()
 ROOT = Path(__file__).resolve().parent
 FONT = "/System/Library/Fonts/Avenir Next.ttc"
 NATIVE = Path(FONT).exists()
@@ -26,12 +29,14 @@ def halftone(img, passes, strength):
     src = ROOT / "halftone.cpp"
     exe = ROOT / ".private/halftone"
     exe.parent.mkdir(exist_ok=True)
-    if not exe.exists() or exe.stat().st_mtime < src.stat().st_mtime:
-        subprocess.run(["c++", "-std=c++17", "-O3", src, "-o", exe], check=True)
+    with _compile_lock:
+        if not exe.exists() or exe.stat().st_mtime < src.stat().st_mtime:
+            subprocess.run(["c++", "-std=c++17", "-O3", src, "-o", exe], check=True)
     result = subprocess.run(
         [exe, str(img.height), str(passes), str(strength)],
         input=img.tobytes(),
         stdout=subprocess.PIPE,
+        timeout=12,
         check=True,
     )
     out = Image.frombytes("P", img.size, result.stdout)
@@ -66,12 +71,12 @@ def label(d, x, y, text, size, weight=2, color="black", limit=110):
             f = ImageFont.truetype(
                 "DejaVuSans-Bold.ttf" if weight < 5 else "DejaVuSans.ttf", size
             )
-        l, t, r, b = f.getbbox(text)
-        if r - l <= limit or size <= 12:
+        left, top, right, bottom = f.getbbox(text)
+        if right - left <= limit or size <= 12:
             break
         size -= 1
-    mask = Image.new("L", (r - l, b - t))
-    ImageDraw.Draw(mask).text((-l, -t), text, font=f, fill=255)
+    mask = Image.new("L", (right - left, bottom - top))
+    ImageDraw.Draw(mask).text((-left, -top), text, font=f, fill=255)
     d.bitmap(
         (x - mask.width // 2, y - mask.height // 2),
         mask.point(lambda v: 255 if v >= 116 else 0),
@@ -129,9 +134,7 @@ def translucent_strip(img, strip, transparency, passes):
     band = Image.blend(Image.new("RGB", band.size, "white"), band, transparency)
     backing = halftone(band, passes, 1).crop((12, 0, 388, 46))
     # Keep a white keyline around every glyph, including tiny decimal points.
-    keep = (
-        strip.getchannel("G").point(lambda v: 255 - v).filter(ImageFilter.MaxFilter(3))
-    )
+    keep = strip.getchannel("G").point(lambda v: 255 - v).filter(ImageFilter.MaxFilter(3))
     ImageDraw.Draw(keep).rectangle((10, 5, 47, 41), fill=255)
     backing.paste(strip, (0, 0), keep)
     return backing
@@ -152,15 +155,9 @@ def compose(
         raise ValueError("transparency must be 0..1")
     if not bar:
         return render(path, 300, focus=focus, **opts)
-    height = (
-        300
-        if style in ("float", "overlay")
-        else 300 - footer(*sample, style=style).height
-    )
+    height = 300 if style in ("float", "overlay") else 300 - footer(*sample, style=style).height
     photo = render(path, height, focus=focus, **opts)
-    return decorate(
-        photo, sample, style, date, transparency, accent, opts.get("passes", 8)
-    )
+    return decorate(photo, sample, style, date, transparency, accent, opts.get("passes", 8))
 
 
 def decorate(photo, sample, style, date, transparency=0, accent=False, passes=8):
@@ -227,9 +224,7 @@ if __name__ == "__main__":
         "--transparency", type=float, default=0, help="B2 background visibility (0..1)"
     )
     args = parser.parse_args()
-    if not 0 <= args.transparency <= 1 or (
-        args.transparency and args.style != "overlay"
-    ):
+    if not 0 <= args.transparency <= 1 or (args.transparency and args.style != "overlay"):
         parser.error("use --style overlay with --transparency 0..1")
     if not (0 <= args.focus <= 1 and 0 <= args.red <= 2):
         parser.error("focus must be 0..1 and red 0..2")

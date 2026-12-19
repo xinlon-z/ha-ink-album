@@ -26,3 +26,5 @@ idf-test/sdkconfig*
 /idf-test/
 /automation.yaml
 .esphome/
+.ruff_cache/
+*.pyc

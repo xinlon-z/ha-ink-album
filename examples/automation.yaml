@@ -1,5 +1,5 @@
-alias: E-Paper 4.2 三色温湿度
-description: 每次收到新采样时发送一帧 400×300 点阵
+alias: E-Paper 4.2 Climate
+description: Send one 400 x 300 frame per sample
 mode: restart
 triggers:
   - trigger: state

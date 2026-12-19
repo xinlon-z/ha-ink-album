@@ -1,17 +1,67 @@
-name: Check app
-on: [push, pull_request]
+name: Verify and release
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+
 permissions:
   contents: read
+
 jobs:
-  test:
+  verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
-      - run: python -m pip install -r album/requirements.txt Jinja2 PyYAML
-      - run: python package_album.py
-      - run: python test_album.py
-      - run: python test.py
-      - run: docker build -t ink-album:test album
+          python-version: '3.13'
+      - run: |
+          python -m pip install --require-hashes --only-binary=:all: -r src/requirements.txt
+          python -m pip install Jinja2 PyYAML ruff==0.17.8
+          ruff check src scripts tests
+          ruff format --check src scripts tests
+          bash scripts/check.sh
+      - name: Build and smoke-test the candidate without publishing
+        run: |
+          sed 's@^ADD --checksum=.*@COPY ink-album.tar /tmp/ink-album.tar@' ink_album/Dockerfile > dist/Dockerfile
+          docker build -t ink-album:candidate dist
+          bash scripts/smoke.sh ink-album:candidate
+      - name: Validate store pin on stable builds
+        if: startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main'
+        run: |
+          tag=$(python scripts/pin_release.py --check)
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$tag" = "$GITHUB_REF_NAME"; fi
+
+  publish:
+    needs: verify
+    if: startsWith(github.ref, 'refs/tags/v') && github.repository == 'xinlon-z/ha-ink-album'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish the verified payload and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/package.py
+          test "$(python3 scripts/pin_release.py --check)" = "$GITHUB_REF_NAME"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Ink Album $GITHUB_REF_NAME" \
+            --notes-file docs/release-notes.md dist/ink-album.tar dist/SHA256SUMS
+
+  store:
+    needs: [verify, publish]
+    if: always() && needs.verify.result == 'success' && (needs.publish.result == 'success' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test the actual HA installation path
+        run: |
+          docker build --no-cache -t ink-album:store ink_album
+          bash scripts/smoke.sh ink-album:store

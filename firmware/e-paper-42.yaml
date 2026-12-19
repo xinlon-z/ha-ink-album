@@ -174,12 +174,12 @@ i2c:
   scan: true
   id: bus_a
 
-# SHT30 传感器配置
+# SHT30 sensor configuration
 sensor:
   - platform: sht3xd
     id: sht_board
     i2c_id: bus_a
-    address: 0x44   # SHT30 默认地址是 0x44
+    address: 0x44   # SHT30 default address is 0x44
     temperature:
       id: room_t
       name: "SHT30 Temperature"

@@ -1,7 +1,8 @@
 """Convert a photo to a Home Assistant automation for the original Waveshare B."""
 
-from pathlib import Path
 import argparse
+from pathlib import Path
+
 import yaml
 from PIL import Image, ImageOps
 
@@ -45,8 +46,10 @@ if __name__ == "__main__":
     with Image.open(args.photo) as source:
         preview, frame = convert(source)
     preview.save("photo-preview.png")
-    config = yaml.safe_load((Path(__file__).parent / "examples/automation.yaml").read_text())
-    config["alias"] = "E-Paper 4.2 三色照片"
+    config = yaml.safe_load(
+        (Path(__file__).resolve().parents[1] / "examples/automation.yaml").read_text()
+    )
+    config["alias"] = "E-Paper 4.2 Photo"
     config["actions"] = [
         dict(
             action="esphome.e_paper_42_bitmap",
@@ -54,6 +57,4 @@ if __name__ == "__main__":
         )
         for i in range(30)
     ]
-    Path("photo.yaml").write_text(
-        yaml.safe_dump(config, allow_unicode=True, sort_keys=False)
-    )
+    Path("photo.yaml").write_text(yaml.safe_dump(config, allow_unicode=True, sort_keys=False))
