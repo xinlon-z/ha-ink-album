@@ -29,4 +29,4 @@ python scripts/pin_release.py
 python scripts/pin_release.py --check
 ```
 
-The payload uses a fixed file list and deterministic tar headers. The store pin protects those bytes. The Python base image and Debian build tools can change between builds. The release archive is not a prebuilt container. CI uses an amd64 Linux runner. Check aarch64 on a compatible host before relying on it.
+The payload uses a fixed file list and deterministic tar headers. The store pin protects those bytes. The Python base image and Debian build tools can change between builds. The release archive is not a prebuilt container. CI runs the candidate and store image checks on native amd64 and arm64 Linux runners.
