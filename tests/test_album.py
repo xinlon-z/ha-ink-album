@@ -6,7 +6,7 @@ import sys
 import tarfile
 import tempfile
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 from aiohttp.test_utils import TestClient, TestServer
 from PIL import Image
@@ -48,6 +48,14 @@ async def check(tmp):
             assert (
                 await client.post("/change", json=bad_input, headers={"X-Album": "1"})
             ).status == 400
+        state = await (await client.get("/state")).json()
+        assert f'version: "{state["version"]}"' in Path("ink_album/config.yaml").read_text()
+        assert state["photo_bytes"] > 0
+        assert state["disk"]["used"] > 0 and state["disk"]["free"] >= 0
+        with patch("ink_album.storage.shutil.disk_usage", side_effect=OSError) as usage:
+            degraded = await (await client.get("/state")).json()
+            usage.assert_called_once_with(data)
+            assert degraded["disk"] is None and degraded["photos"] == state["photos"]
         ids = [p["id"] for p in album.photos()]
         assert len(ids) == 3
         assert (await client.post("/upload", data=b"x")).status == 403
@@ -142,6 +150,7 @@ async def check(tmp):
         await post(op="style", value="B1")
     async with TestClient(TestServer(create_app(data))) as restarted:
         state = await (await restarted.get("/state")).json()
+        assert state["photo_bytes"] == 0
         assert state["interval"] == 15
         assert state["photos"] == [] and state["style"] == "B1"
     print("Album checks passed")

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.0
+
+Show the running app version, photo and thumbnail size, and used and available space on the shared data volume. No database or firmware changes are needed.
+
 ## 1.3.3
 
 Increase the refresh acknowledgement window to 120 seconds from sample processing. Matching reports still advance playback immediately. Missing, stale and mismatched reports cannot advance the queue.

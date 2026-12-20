@@ -33,8 +33,9 @@ FILES = (
 def build():
     PAYLOAD.parent.mkdir(exist_ok=True)
     with open_tar(PAYLOAD, "w") as archive:
-        for name in ["requirements.txt", *("ink_album/" + file for file in FILES)]:
-            path = ROOT / "src" / name
+        manifest = "ink_album/config.yaml"
+        for name in [manifest, "requirements.txt", *("ink_album/" + file for file in FILES)]:
+            path = ROOT / name if name == manifest else ROOT / "src" / name
             if path.is_symlink():
                 raise ValueError(f"Unexpected symbolic link: {path}")
             entry = TarInfo(name)

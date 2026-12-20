@@ -2,6 +2,7 @@
 
 import json
 import random
+import shutil
 import sqlite3
 
 
@@ -16,6 +17,7 @@ class PhotoNotFound(LookupError):
 class Album:
     def __init__(self, path):
         path.parent.mkdir(parents=True, exist_ok=True)
+        self.directory = path.parent
         self.db = sqlite3.connect(path)
         version = self.db.execute("PRAGMA user_version").fetchone()[0]
         if version > 1:
@@ -63,6 +65,19 @@ CREATE TABLE IF NOT EXISTS prefs(k TEXT PRIMARY KEY,v TEXT);
         return (
             self.db.execute("SELECT 1 FROM photos WHERE id=?", (photo,)).fetchone() is not None
         )
+
+    def photo_bytes(self):
+        # SQLite reads BLOB lengths without loading the images.
+        return self.db.execute(
+            "SELECT coalesce(sum(length(src) + length(thumb)), 0) FROM photos"
+        ).fetchone()[0]
+
+    def disk_space(self):
+        try:
+            usage = shutil.disk_usage(self.directory)
+        except OSError:
+            return None
+        return dict(used=usage.used, free=usage.free)
 
     def photos(self):
         return [

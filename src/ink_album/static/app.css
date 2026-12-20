@@ -235,6 +235,35 @@ section {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+#version {
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--track);
+  font-size: 12px;
+  font-weight: 500;
+}
+.storage {
+  margin-top: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.storage .row {
+  gap: 5px 14px;
+}
+#photoSize {
+  color: var(--ink);
+  font-weight: 600;
+}
+#capacity {
+  height: 5px;
+  margin-top: 8px;
+  background: var(--line);
+  border-radius: 5px;
+}
+#used {
+  height: 100%;
+  background: var(--green);
+  border-radius: inherit;
+}
 #photos {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));

@@ -7,7 +7,7 @@ from pathlib import Path
 from aiohttp import web
 from PIL import Image
 
-from .config import DATA, ROOT, TOKEN, clock
+from .config import DATA, ROOT, TOKEN, VERSION, clock
 from .home_assistant import Bridge
 from .images import compute, encode, normalize, paint, params
 from .migration import import_once
@@ -44,6 +44,9 @@ class API:
             dict(
                 **s,
                 photos=rows,
+                version=VERSION,
+                photo_bytes=self.album.photo_bytes(),
+                disk=await asyncio.to_thread(self.album.disk_space),
                 online=self.bridge.online,
                 local=not TOKEN,
                 next=self.album.select(s, [r["id"] for r in rows]) if rows else None,

@@ -46,7 +46,33 @@ async function sync(d) {
   state = await (await request(d ? "change" : "state", d)).json();
   draw();
 }
+function formatBytes(bytes) {
+  const units = ["B", "KB", "MB", "GB", "TB", "PB"];
+  let i = 0;
+  while (bytes >= 1000 && i < units.length - 1) {
+    bytes /= 1000;
+    i++;
+  }
+  return Number(bytes.toFixed(bytes < 10 ? 2 : 1)) + " " + units[i];
+}
+
+function drawStorage({ version, photo_bytes, disk }) {
+  $("version").textContent = "v" + version;
+  $("photoSize").textContent = formatBytes(photo_bytes);
+  $("capacity").hidden = !disk || !(disk.used + disk.free);
+  if ($("capacity").hidden) {
+    $("diskSpace").textContent = t("Disk space unavailable");
+    return;
+  }
+  const { used, free } = disk;
+  $("diskSpace").textContent =
+    t("Disk used") + " " + formatBytes(used) + " · " +
+    t("Available") + " " + formatBytes(free);
+  $("used").style.width = (100 * used) / (used + free) + "%";
+}
+
 function draw() {
+  drawStorage(state);
   const p = state.photos,
     sel = p.findIndex((a) => a.id === id);
   $("connection").textContent = t(

@@ -11,6 +11,7 @@
       <div class="tools" style="margin: 0">
         <i class="logo"></i>
         <h1>Ink Album</h1>
+        <small id="version"></small>
         <span id="connection"></span>
       </div>
       <div class="preferences">
@@ -130,6 +131,13 @@
           <button data-mode="order">In order</button
           ><button data-mode="shuffle">Shuffle</button>
         </div>
+      </div>
+      <div class="storage">
+        <small class="row">
+          <span><span>Photo files</span> <b id="photoSize">—</b></span>
+          <span id="diskSpace"></span>
+        </small>
+        <div id="capacity" hidden><div id="used"></div></div>
       </div>
       <div id="photos"></div>
     </section>
