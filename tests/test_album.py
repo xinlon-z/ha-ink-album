@@ -107,6 +107,8 @@ async def check(tmp):
             )
             assert response.status == 400
         assert (await post(op="interval", value=15))["interval"] == 15
+        shown = await post(op="preview", confirmed=True, id=ids[0])
+        assert album.settings()["panel_view"]["reading"] == ["20.2", "33.5"]
         start = album.settings()["refreshed_at"]
         assert not ha.refresh_due(album.settings(), start + 600)
         assert ha.refresh_due(album.settings(), start + 900)
@@ -117,11 +119,14 @@ async def check(tmp):
         bridge.confirm("Sample only")
         assert album.settings()["reading"] == ["18.1", "42.8"]
         assert album.settings()["last"] == ids[0]
+        assert await post(op="preview", confirmed=True, id=ids[0]) == shown
         await post(op="pick", id=ids[2])
         await bridge.deliver(None, "18.1 42.8 jkl")
         assert ha.send.await_count == 31
+        assert album.settings()["panel_view"]["reading"] == ["20.2", "33.5"]
         bridge.confirm("Refresh complete")
         assert album.settings()["last"] == ids[2]
+        assert album.settings()["panel_view"]["reading"] == ["18.1", "42.8"]
         await post(op="mode", value="shuffle")
         for _ in range(12):
             cycle = []

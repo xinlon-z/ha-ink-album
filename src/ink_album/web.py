@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from datetime import datetime
 from pathlib import Path
 
 from aiohttp import web
@@ -83,9 +84,19 @@ class API:
             i = int(d["id"])
             if op == "preview":
                 src, _ = self.album.entry(i)
-                im = await compute(
-                    paint, src, d["crop"], d["style"], self.album.settings()["reading"], clock()
-                )
+                settings = self.album.settings()
+                if d.get("confirmed"):
+                    view = settings.get("panel_view")
+                    if not view or i != settings["last"]:
+                        raise web.HTTPConflict(text="Panel image changed")
+                    when = datetime.fromisoformat(view["time"])
+                    im = await compute(
+                        paint, src, view["crop"], view["style"], view["reading"], when
+                    )
+                else:
+                    im = await compute(
+                        paint, src, d["crop"], d["style"], settings["reading"], clock()
+                    )
                 return web.Response(body=encode(im), content_type="image/png")
             if op == "crop":
                 d["crop"] = params(d["crop"])

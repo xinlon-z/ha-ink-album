@@ -1,6 +1,6 @@
 name: Ink Album
 slug: ink_album
-version: "1.4.0"
+version: "1.4.1"
 description: Crop, preview and rotate photos on a 4.2-inch three-color display
 arch: [amd64, aarch64]
 startup: application

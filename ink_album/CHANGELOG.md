@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1
+
+Follow the last confirmed display image without redrawing it on sensor-only wakes. Select a photo to edit it independently, then choose Follow display to return. The first successful refresh after upgrading captures the display time, readings, crop and style.
+
 ## 1.4.0
 
 Show the running app version, photo and thumbnail size, and used and available space on the shared data volume. No database or firmware changes are needed.

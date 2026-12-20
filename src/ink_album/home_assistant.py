@@ -143,6 +143,7 @@ class Bridge:
             )
         self.album.put(
             pending=i,
+            pending_view=dict(style=s["style"], crop=c, reading=reading, time=now.isoformat()),
             pending_tag=tag,
             pending_interval=s["interval"],
             pending_due=next_deadline(s, now.timestamp(), s["pick"] == i),
@@ -194,6 +195,8 @@ class Bridge:
             logger.info("Refresh confirmed (%s)", "tagged" if tagged else "legacy")
             self.album.put(
                 last=i,
+                panel_view=s.get("pending_view"),
+                pending_view=None,
                 next_due=s.get("pending_due", s["pending_at"] + s["interval"] * 60),
                 scheduled_interval=s.get("pending_interval", s["interval"]),
                 refreshed_at=s.get("pending_at", clock().timestamp()),

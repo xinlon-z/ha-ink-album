@@ -1,4 +1,5 @@
 const $ = (id) => document.getElementById(id);
+let following = true;
 let editingInterval = false;
 let state,
   id,
@@ -98,6 +99,7 @@ function draw() {
   document
     .querySelectorAll("[data-mode]")
     .forEach((b) => b.classList.toggle("on", b.dataset.mode === state.mode));
+  $("follow").hidden = following || !p.some((a) => a.id === state.last);
   const key = JSON.stringify([
     language,
     id,
@@ -129,13 +131,16 @@ function draw() {
   $("right").disabled = sel >= p.length - 1;
   if (sel >= 0) $("name").textContent = p[sel].name;
 }
-function select(a) {
+function select(a, follow = false) {
   if (!a || (dirty && !confirm(t("Discard unsaved changes?")))) return;
+  following = follow;
   id = a.id;
   c = { ...defaults(), ...a.crop };
   dirty = false;
   rev++;
   draw();
+  clearTimeout(timer);
+  $("preview").removeAttribute("src");
   $("source").onload = () => update(false);
   $("source").src = "source/" + id;
 }
@@ -165,7 +170,13 @@ function layout() {
 }
 function update(edit = true) {
   if (!c) return;
-  if (edit) dirty = true;
+  if (edit) {
+    dirty = true;
+    following = false;
+    $("follow").hidden = !state.photos.some((a) => a.id === state.last);
+  }
+  const view = following && id === state.last && state.panel_view;
+  $("previewTitle").textContent = t(view ? "Last confirmed image" : "Edit preview");
   layout();
   $("zoom").value = c.zoom;
   $("red").value = c.red;
@@ -180,6 +191,7 @@ function update(edit = true) {
       const blob = await (
         await request("change", {
           op: "preview",
+          confirmed: Boolean(view),
           id,
           style: state.style,
           crop: c,
@@ -190,8 +202,8 @@ function update(edit = true) {
       url = URL.createObjectURL(blob);
       $("preview").src = url;
       $("hint").textContent =
-        "400 × 300 · " +
-        t(state.style === "B1" ? "White footer" : "Translucent overlay");
+        (view ? state.sent : "400 × 300") + " · " +
+        t((view || state).style === "B1" ? "White footer" : "Translucent overlay");
     } catch (e) {
       if (seq === rev) toast(e.message);
     }
@@ -265,7 +277,11 @@ for (let op of ["mode", "style"])
     (b) =>
       (b.onclick = async () => {
         await sync({ op, value: b.dataset[op] });
-        if (op === "style") update(false);
+        if (op === "style") {
+          following = false;
+          draw();
+          update(false);
+        }
       }),
   );
 $("files").onchange = async (e) => {
@@ -327,14 +343,22 @@ window.addEventListener("localechange", () => {
   }
 });
 window.onunhandledrejection = (e) => toast(e.reason.message);
-sync().then(() =>
-  select(state.photos.find((a) => a.id === state.next) || state.photos[0]),
-);
+function followDisplay() {
+  const find = (key) => state.photos.find((a) => a.id === key);
+  select(find(state.last) || find(state.next) || state.photos[0], true);
+}
+$("follow").onclick = followDisplay;
+sync().then(followDisplay);
 setInterval(async () => {
-  if (!document.hidden && !loading && !dirty && !points.size) {
-    const prev = state?.style,
-      reading = state?.seen;
-    await sync();
-    if (prev !== state.style || reading !== state.seen) update(false);
+  if (document.hidden || loading || dirty || points.size || !state) return;
+  const previous = state;
+  await sync();
+  if (dirty || loading || points.size) return;
+  if (!state.photos.some((a) => a.id === id) ||
+      (following && (previous.refreshed_at !== state.refreshed_at ||
+                     previous.last !== state.last))) {
+    followDisplay();
+  } else if (previous.style !== state.style) {
+    update(false);
   }
 }, 20000);
